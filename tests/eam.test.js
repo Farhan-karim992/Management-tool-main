@@ -2,11 +2,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createDatabase } = require('../src/db');
+const { createDatabase, translateSqlToPostgres } = require('../src/db');
 const { createApp } = require('../src/app');
 
 async function startTestServer() {
-  const db = createDatabase(':memory:');
+  const db = await createDatabase(':memory:');
   const server = createApp(db);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
@@ -14,7 +14,7 @@ async function startTestServer() {
     baseUrl: `http://127.0.0.1:${port}`,
     close: async () => {
       await new Promise((resolve) => server.close(resolve));
-      db.close();
+      await db.close();
     }
   };
 }
@@ -40,15 +40,22 @@ async function reqWithCookie(baseUrl, cookie, path, options = {}) {
     }
   });
   const contentType = res.headers.get('content-type') || '';
-  if (contentType.includes('text/csv')) {
+  if (contentType.includes('text/csv') || contentType.includes('manifest') || contentType.includes('javascript')) {
     return { status: res.status, text: await res.text(), contentType };
+  }
+  if (contentType.startsWith('image/')) {
+    return { status: res.status, buffer: Buffer.from(await res.arrayBuffer()), contentType };
   }
   return { status: res.status, body: await res.json().catch(() => ({})) };
 }
 
-test('Session Auth Gate & Public QR Intake work end-to-end', async () => {
+test('Session Auth Gate, Health & Public QR Intake work end-to-end', async () => {
   const srv = await startTestServer();
   try {
+    const health = await reqWithCookie(srv.baseUrl, '', '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.body.dbDialect, 'sqlite');
+
     // Unauthenticated protected call returns 401
     const unauth = await reqWithCookie(srv.baseUrl, '', '/api/start-center');
     assert.equal(unauth.status, 401);
@@ -175,21 +182,18 @@ test('CAFM Reservations conflict detection, Real Estate Leases, Company Admin & 
     const occupant = await loginAs(srv.baseUrl, 'occupant');
     const today = new Date().toISOString().slice(0, 10);
 
-    // Overlapping reservation with seeded RES-5001 (location 9, today 10:00-11:30) returns 409
     const conflict = await reqWithCookie(srv.baseUrl, occupant.cookie, '/api/reservations', {
       method: 'POST',
       body: JSON.stringify({ location_id: 9, title: 'Conflicting Standup', res_date: today, start_time: '10:30', end_time: '11:00', attendees: 6 })
     });
     assert.equal(conflict.status, 409);
 
-    // Non-overlapping booking succeeds
     const booked = await reqWithCookie(srv.baseUrl, occupant.cookie, '/api/reservations', {
       method: 'POST',
       body: JSON.stringify({ location_id: 9, title: 'Facilities Sync', res_date: today, start_time: '14:00', end_time: '15:00', attendees: 8 })
     });
     assert.equal(booked.status, 201);
 
-    // Real Estate Lease creation (admin only)
     const leaseDenied = await reqWithCookie(srv.baseUrl, occupant.cookie, '/api/leases', {
       method: 'POST',
       body: JSON.stringify({ site_id: 'RIYADH-HQ', landlord: 'Diriyah Co', contract_title: 'Annex Office' })
@@ -202,7 +206,6 @@ test('CAFM Reservations conflict detection, Real Estate Leases, Company Admin & 
     });
     assert.equal(leaseOk.status, 201);
 
-    // Company Admin creates site + user, then logs in as new user
     const newSite = await reqWithCookie(srv.baseUrl, admin.cookie, '/api/admin/sites', {
       method: 'POST',
       body: JSON.stringify({ site_id: 'DAMMAM-01', description: 'Dammam Port Terminal', city: 'Dammam', gl_prefix: '6600' })
@@ -219,7 +222,6 @@ test('CAFM Reservations conflict detection, Real Estate Leases, Company Admin & 
     assert.equal(newLogin.status, 200);
     assert.equal(newLogin.body.actor.group, 'PLANNER');
 
-    // CSV exports
     const woCsv = await reqWithCookie(srv.baseUrl, admin.cookie, '/api/export/work-orders.csv');
     assert.equal(woCsv.status, 200);
     assert.ok(woCsv.text.includes('WO #,Description,Type,Status,Priority,Site'));
@@ -227,6 +229,85 @@ test('CAFM Reservations conflict detection, Real Estate Leases, Company Admin & 
     const astCsv = await reqWithCookie(srv.baseUrl, admin.cookie, '/api/export/assets.csv');
     assert.equal(astCsv.status, 200);
     assert.ok(astCsv.text.includes('Asset #,Description,Site,Type,Manufacturer,Model'));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Enterprise Upgrades: PG SQL translator, S3/Local Photos, Cron Email/WhatsApp Alerts, Entra SSO & PWA assets work', async () => {
+  // 1. PostgreSQL parameter placeholder translator ignores quoted literals
+  const pgSql = translateSqlToPostgres("SELECT * FROM users WHERE status = 'a?b' AND id = ? AND site = ?");
+  assert.equal(pgSql, "SELECT * FROM users WHERE status = 'a?b' AND id = $1 AND site = $2");
+
+  const srv = await startTestServer();
+  try {
+    const admin = await loginAs(srv.baseUrl, 'admin');
+    const tech = await loginAs(srv.baseUrl, 'tech');
+
+    // 2. Photo attachment upload & binary fetch
+    const tinyPng = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
+    const up = await reqWithCookie(srv.baseUrl, tech.cookie, '/api/attachments', {
+      method: 'POST',
+      body: JSON.stringify({
+        entity_type: 'WO',
+        entity_id: 1,
+        file_name: 'bearing-proof.png',
+        mime_type: 'image/png',
+        caption: 'Motor Bearing Inspection',
+        data_base64: `data:image/png;base64,${tinyPng.toString('base64')}`
+      })
+    });
+    assert.equal(up.status, 201);
+    assert.equal(up.body.attachment.storage_driver, 'local');
+
+    const img = await reqWithCookie(srv.baseUrl, admin.cookie, `/api/attachments/${up.body.attachment.id}/file`);
+    assert.equal(img.status, 200);
+    assert.equal(img.buffer.equals(tinyPng), true);
+
+    // 3. Automation Cron run generates due PM or SLA notifications + test Email & WhatsApp
+    const schedRun = await reqWithCookie(srv.baseUrl, admin.cookie, '/api/automation/run', { method: 'POST', body: '{}' });
+    assert.equal(schedRun.status, 200);
+    assert.ok(schedRun.body.slaAlerts.includes('SR-7001:SLA_WARNING'));
+
+    const waTest = await reqWithCookie(srv.baseUrl, admin.cookie, '/api/automation/test', {
+      method: 'POST',
+      body: JSON.stringify({ channel: 'WHATSAPP', recipient: '+966501112233', subject: 'Compressor Alert' })
+    });
+    assert.equal(waTest.status, 201);
+    assert.equal(waTest.body.log.channel, 'WHATSAPP');
+
+    // 4. Enterprise SSO Settings (RBAC + Status)
+    assert.equal((await reqWithCookie(srv.baseUrl, tech.cookie, '/api/admin/sso')).status, 403);
+    const ssoPut = await reqWithCookie(srv.baseUrl, admin.cookie, '/api/admin/sso', {
+      method: 'PUT',
+      body: JSON.stringify({
+        display_name: 'Farhan Entra SSO',
+        tenant_id: '11111111-2222-3333-4444-555555555555',
+        client_id: 'aaaa-bbbb-cccc',
+        client_secret: 'super-secret',
+        default_maxgroup: 'PLANNER',
+        enabled: true
+      })
+    });
+    assert.equal(ssoPut.status, 200);
+    assert.equal(ssoPut.body.sso.enabled, 1);
+
+    const ssoStatus = await reqWithCookie(srv.baseUrl, '', '/api/auth/sso/status');
+    assert.equal(ssoStatus.status, 200);
+    assert.equal(ssoStatus.body.enabled, true);
+
+    // 5. Offline PWA Manifest & Service Worker
+    const manifest = await reqWithCookie(srv.baseUrl, '', '/manifest.webmanifest');
+    assert.equal(manifest.status, 200);
+    assert.ok(manifest.text.includes('Farhan EAM'));
+
+    const sw = await reqWithCookie(srv.baseUrl, '', '/sw.js');
+    assert.equal(sw.status, 200);
+    assert.ok(sw.text.includes('farhan-eam-shell'));
+
+    const offlineJs = await reqWithCookie(srv.baseUrl, '', '/offline.js');
+    assert.equal(offlineJs.status, 200);
+    assert.ok(offlineJs.text.includes('FarhanOffline'));
   } finally {
     await srv.close();
   }

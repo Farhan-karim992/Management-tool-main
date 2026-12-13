@@ -32,6 +32,7 @@
     selectedSpatialId: null,
     actor: null,
     sites: [],
+    platform: { dbDialect: 'sqlite', storageDriver: 'local' },
     data: {
       startCenter: null,
       serviceRequests: [],
@@ -50,7 +51,10 @@
       purchaseOrders: [],
       poLines: [],
       failureCodes: [],
-      users: []
+      users: [],
+      automation: null,
+      sso: null,
+      defaultRedirectUri: ''
     },
     woDetail: null,
     assetDetail: null
@@ -84,11 +88,51 @@
     setTimeout(() => el.remove(), 3500);
   }
 
+  async function refreshSyncStatus() {
+    const badge = document.getElementById('pwa-sync-badge');
+    const btn = document.getElementById('pwa-sync-btn');
+    if (!badge || !btn) return;
+    const queued = window.FarhanOffline ? await window.FarhanOffline.count() : 0;
+    const online = navigator.onLine;
+    if (!online) {
+      badge.textContent = `Offline · ${queued} queued`;
+      badge.className = 'tag tag-crit';
+      btn.classList.add('hidden');
+    } else if (queued > 0) {
+      badge.textContent = `Online · ${queued} queued`;
+      badge.className = 'tag tag-wappr';
+      btn.classList.remove('hidden');
+    } else {
+      const dbTag = state.platform?.dbDialect === 'postgres' ? 'PG' : 'SQLite';
+      const stTag = state.platform?.storageDriver === 's3' ? 'S3' : 'Disk';
+      badge.textContent = `Online · ${dbTag} · ${stTag} · PWA`;
+      badge.className = 'tag tag-neutral';
+      btn.classList.add('hidden');
+    }
+  }
+
   async function api(url, options = {}) {
-    const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-      ...options
-    });
+    const method = String(options.method || 'GET').toUpperCase();
+    const isMutation = method !== 'GET' && method !== 'HEAD';
+    if (!navigator.onLine && isMutation && window.FarhanOffline) {
+      await window.FarhanOffline.enqueue(url, options);
+      await refreshSyncStatus();
+      return { offlineQueued: true };
+    }
+    let res;
+    try {
+      res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options
+      });
+    } catch (netErr) {
+      if (isMutation && window.FarhanOffline) {
+        await window.FarhanOffline.enqueue(url, options);
+        await refreshSyncStatus();
+        return { offlineQueued: true };
+      }
+      throw netErr;
+    }
     const body = await res.json().catch(() => ({}));
     if (res.status === 401) {
       showAuthScreen();
@@ -111,25 +155,55 @@
 
   function qsSite() { return state.siteId ? `?siteId=${encodeURIComponent(state.siteId)}` : ''; }
 
-  async function bootstrapSession() {
-    const sess = await fetch('/api/auth/session').then((r) => r.json());
-    if (!sess.authenticated) {
-      showAuthScreen();
-      return;
+  async function refreshSsoButton() {
+    const btn = document.getElementById('sso-login-btn');
+    if (!btn) return;
+    try {
+      const s = await fetch('/api/auth/sso/status').then((r) => r.json());
+      btn.textContent = `Sign in with ${s.display_name || 'Microsoft Entra ID (OIDC)'}`;
+      btn.classList.toggle('hidden', !s.enabled);
+    } catch {
+      btn.classList.add('hidden');
     }
-    showAppShell();
-    await refreshAll();
+  }
+
+  async function bootstrapSession() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    refreshSsoButton();
+    try {
+      const sess = await fetch('/api/auth/session').then((r) => r.json());
+      if (!sess.authenticated) {
+        showAuthScreen();
+        return;
+      }
+      showAppShell();
+      await refreshAll();
+    } catch {
+      const snap = window.FarhanOffline ? await window.FarhanOffline.loadSnapshot('workspace') : null;
+      if (snap && snap.actor) {
+        Object.assign(state, snap);
+        showAppShell();
+        syncChrome();
+        renderApp();
+        toast('Loaded cached offline snapshot', true);
+      } else {
+        showAuthScreen();
+      }
+    }
   }
 
   async function refreshAll() {
     const me = await api('/api/me');
     state.actor = me.actor;
     state.sites = me.sites || [];
+    if (me.platform) state.platform = me.platform;
     if (state.actor.siteScope) state.siteId = state.actor.siteScope;
     const p = state.actor.permissions;
     const q = qsSite();
 
-    const [sc, srs, slas, leases, resvs, locs, assets, meters, wos, pms, rtes, jps, inv, pos, fcs, users] = await Promise.all([
+    const [sc, srs, slas, leases, resvs, locs, assets, meters, wos, pms, rtes, jps, inv, pos, fcs, users, auto, ssoInfo] = await Promise.all([
       p.viewStartCenter ? api(`/api/start-center${q}`) : Promise.resolve(null),
       p.viewSr ? api(`/api/service-requests${q}`) : Promise.resolve({ serviceRequests: [] }),
       api('/api/sla-rules'),
@@ -145,7 +219,9 @@
       p.viewStartCenter ? api('/api/inventory') : Promise.resolve({ items: [] }),
       p.viewStartCenter ? api('/api/purchase-orders') : Promise.resolve({ purchaseOrders: [], lines: [] }),
       api('/api/failure-codes'),
-      p.manageAdmin ? api('/api/admin/users') : Promise.resolve({ users: [] })
+      p.manageAdmin ? api('/api/admin/users') : Promise.resolve({ users: [] }),
+      p.manageAutomation ? api('/api/automation/status') : Promise.resolve(null),
+      p.manageSso ? api('/api/admin/sso') : Promise.resolve({ sso: null, defaultRedirectUri: '' })
     ]);
 
     state.data.startCenter = sc;
@@ -166,9 +242,17 @@
     state.data.poLines = pos.lines || [];
     state.data.failureCodes = fcs.failureCodes || [];
     state.data.users = users.users || [];
+    state.data.automation = auto;
+    state.data.sso = ssoInfo?.sso || null;
+    state.data.defaultRedirectUri = ssoInfo?.defaultRedirectUri || '';
+
+    if (window.FarhanOffline) {
+      window.FarhanOffline.saveSnapshot('workspace', { actor: state.actor, sites: state.sites, platform: state.platform, data: state.data });
+    }
 
     if (state.siteId) state.spatialSiteId = state.siteId;
     syncChrome();
+    refreshSyncStatus();
 
     if (state.selectedWoId && p.viewWo) await loadWoDetail(state.selectedWoId);
     if (state.selectedAssetId && p.viewStartCenter) await loadAssetDetail(state.selectedAssetId);
@@ -190,6 +274,7 @@
       'failure-codes': true,
       inventory: p.viewStartCenter,
       'purchase-orders': p.viewStartCenter,
+      automation: p.manageAutomation,
       admin: p.manageAdmin
     };
     if (!allowedMap[state.app]) {
@@ -240,6 +325,7 @@
       'failure-codes': true,
       inventory: p.viewStartCenter,
       'purchase-orders': p.viewStartCenter,
+      automation: p.manageAutomation,
       admin: p.manageAdmin
     };
     document.querySelectorAll('.nav-link').forEach((btn) => btn.classList.toggle('hidden', !navVis[btn.dataset.app]));
@@ -301,6 +387,7 @@
       case 'failure-codes': return renderFailureCodes(root);
       case 'inventory': return renderInventory(root);
       case 'purchase-orders': return renderPurchaseOrders(root);
+      case 'automation': return renderAutomation(root);
       case 'admin': return renderAdmin(root);
       default: return renderStartCenter(root);
     }
@@ -423,11 +510,12 @@
     document.getElementById('lse-new')?.addEventListener('click', openNewLeaseModal);
   }
 
-  // ==================== ADMIN (COMPANY & USERS) ====================
+  // ==================== ADMIN (COMPANY, USERS & ENTRA SSO) ====================
   function renderAdmin(root) {
+    const sso = state.data.sso || {};
     root.innerHTML = `
       <div class="app-bar">
-        <div><h1>Company Administration &amp; User Access</h1><div class="sub">Onboard new company sites and assign MAXGROUP security roles</div></div>
+        <div><h1>Company Administration, Users &amp; SSO</h1><div class="sub">Onboard sites, assign MAXGROUP roles &amp; configure Microsoft Entra ID (OIDC)</div></div>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-secondary" id="adm-new-site">+ New Company Site</button>
           <button class="btn btn-primary" id="adm-new-user">+ Add User</button>
@@ -439,13 +527,115 @@
           <tbody>${state.sites.map((s) => `<tr><td class="mono"><strong>${esc(s.site_id)}</strong></td><td>${esc(s.city)}</td><td>${esc(s.description)}</td><td class="mono">${esc(s.gl_prefix)}</td></tr>`).join('')}</tbody>
         </table></div></div>
         <div class="panel"><div class="panel-head"><h3>Company Users (${state.data.users.length})</h3></div><div class="table-wrap"><table>
-          <thead><tr><th>Username</th><th>Full Name</th><th>MAXGROUP</th><th>Site Scope</th></tr></thead>
-          <tbody>${state.data.users.map((u) => `<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.full_name)}</td><td><span class="tag tag-appr">${esc(u.maxgroup)}</span></td><td class="mono">${esc(u.site_scope || 'ALL')}</td></tr>`).join('')}</tbody>
+          <thead><tr><th>Username</th><th>Full Name</th><th>MAXGROUP</th><th>Auth</th><th>Scope</th></tr></thead>
+          <tbody>${state.data.users.map((u) => `<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.full_name)}</td><td><span class="tag tag-appr">${esc(u.maxgroup)}</span></td><td class="mono">${esc(u.auth_provider || 'local')}</td><td class="mono">${esc(u.site_scope || 'ALL')}</td></tr>`).join('')}</tbody>
         </table></div></div>
       </div>
+
+      ${hasPerm('manageSso') ? `
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Enterprise SSO — Microsoft Entra ID / OpenID Connect (OIDC PKCE)</h3>
+          <span class="tag ${sso.enabled ? 'tag-operating' : 'tag-neutral'}">${sso.enabled ? 'ENABLED' : 'DISABLED'}</span>
+        </div>
+        <div class="panel-body">
+          <form id="adm-sso-form" class="field-grid">
+            <div class="field"><label for="sso-disp">Button Label</label><input id="sso-disp" class="input" name="display_name" value="${esc(sso.display_name || 'Microsoft Entra ID (OIDC)')}" /></div>
+            <div class="field"><label for="sso-ten">Entra Tenant ID</label><input id="sso-ten" class="input mono" name="tenant_id" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${esc(sso.tenant_id || '')}" /></div>
+            <div class="field"><label for="sso-iss">Or Custom OIDC Issuer URL</label><input id="sso-iss" class="input mono" name="issuer_url" placeholder="https://login.microsoftonline.com/<tenant>/v2.0" value="${esc(sso.issuer_url || '')}" /></div>
+            <div class="field"><label for="sso-cid">Application (Client) ID</label><input id="sso-cid" class="input mono" name="client_id" value="${esc(sso.client_id || '')}" /></div>
+            <div class="field"><label for="sso-sec">Client Secret ${sso.has_secret ? '(Stored)' : ''}</label><input id="sso-sec" type="password" class="input" name="client_secret" placeholder="Leave blank to keep existing" /></div>
+            <div class="field"><label for="sso-grp">Default Group (JIT User)</label><select id="sso-grp" class="select" name="default_maxgroup">${['REQUESTER', 'TECHNICIAN', 'PLANNER', 'STOREROOM'].map((g) => `<option ${sso.default_maxgroup === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+            <div class="field full"><label for="sso-red">Callback / Redirect URI</label><input id="sso-red" class="input mono" name="redirect_uri" value="${esc(sso.redirect_uri || state.data.defaultRedirectUri)}" /></div>
+            <div class="field full" style="flex-direction:row;align-items:center;gap:12px;">
+              <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px;"><input type="checkbox" name="enabled" ${sso.enabled ? 'checked' : ''} /> Enable SSO Sign-In on Login Screen</label>
+              <button type="submit" class="btn btn-primary">Save SSO Settings</button>
+              <button type="button" class="btn btn-secondary" id="adm-sso-test">Verify OIDC Discovery</button>
+            </div>
+          </form>
+        </div>
+      </div>` : ''}
     `;
     document.getElementById('adm-new-site').addEventListener('click', openNewSiteModal);
     document.getElementById('adm-new-user').addEventListener('click', openNewUserModal);
+    document.getElementById('adm-sso-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.enabled = Boolean(fd.get('enabled'));
+      await api('/api/admin/sso', { method: 'PUT', body: JSON.stringify(payload) });
+      refreshSsoButton();
+      toast('OIDC SSO configuration saved');
+      await refreshAll();
+    });
+    document.getElementById('adm-sso-test')?.addEventListener('click', async () => {
+      try {
+        const res = await api('/api/admin/sso/test', { method: 'POST', body: '{}' });
+        toast(`Verified OIDC Issuer: ${res.issuer}`);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  }
+
+  // ==================== AUTOMATION, CRON & ALERTS OUTBOX ====================
+  function renderAutomation(root) {
+    const auto = state.data.automation || { channels: {}, storage: {}, logs: [], dbDialect: 'sqlite' };
+    const ch = auto.channels || {};
+    const st = auto.storage || {};
+    root.innerHTML = `
+      <div class="app-bar">
+        <div>
+          <h1>Automation, Cron Scheduler &amp; Omnichannel Alerts</h1>
+          <div class="sub">Background PM Work Order generation, SLA Warning/Breach escalations, SMTP Email &amp; WhatsApp Cloud API</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-secondary" id="auto-test-email">Send Test Email</button>
+          <button class="btn btn-secondary" id="auto-test-wa">Send Test WhatsApp</button>
+          <button class="btn btn-primary" id="auto-run-now">Run PM &amp; SLA Scheduler Now</button>
+        </div>
+      </div>
+
+      <div class="portlet-grid">
+        <div class="portlet-kpi"><div class="kpi-top"><span class="lbl">Database Engine</span><span class="kpi-ico">${ICONS.layers}</span></div><div class="val">${esc((auto.dbDialect || 'sqlite').toUpperCase())}</div><div class="foot">Dual SQLite / PostgreSQL Pool</div></div>
+        <div class="portlet-kpi"><div class="kpi-top"><span class="lbl">Object Storage</span><span class="kpi-ico ok">${ICONS.box}</span></div><div class="val">${esc((st.activeDriver || 'local').toUpperCase())}</div><div class="foot">${st.s3Configured ? esc(st.s3Bucket) : 'Local disk / SigV4 S3 ready'}</div></div>
+        <div class="portlet-kpi"><div class="kpi-top"><span class="lbl">Email Connector</span><span class="kpi-ico">${ICONS.inbox}</span></div><div class="val">${ch.emailConfigured ? 'LIVE' : 'SIM'}</div><div class="foot">${esc(ch.emailProvider || 'Outbox Simulation')}</div></div>
+        <div class="portlet-kpi"><div class="kpi-top"><span class="lbl">WhatsApp &amp; Cron</span><span class="kpi-ico amber">${ICONS.clock}</span></div><div class="val">${ch.whatsappConfigured ? 'LIVE' : `${ch.cronIntervalSec || 300}s`}</div><div class="foot">${esc(ch.whatsappProvider || 'Outbox Simulation')}</div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h3>Notification &amp; Escalation Outbox (${(auto.logs || []).length})</h3></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Channel</th><th>Event</th><th>Recipient</th><th>Subject / Message</th><th>Status</th><th>Time</th></tr></thead>
+          <tbody>${(auto.logs || []).map((l) => `
+            <tr>
+              <td class="mono"><strong>${esc(l.channel)}</strong></td>
+              <td class="mono">${esc(l.event_type)}</td>
+              <td class="mono">${esc(l.recipient)}</td>
+              <td><strong>${esc(l.subject)}</strong><div class="sub">${esc(l.body)}</div></td>
+              <td><span class="tag ${tagCls(l.status)}">${esc(l.status)}</span></td>
+              <td class="tabular">${esc(String(l.created_at).slice(0, 19).replace('T', ' '))}</td>
+            </tr>
+          `).join('') || '<tr><td colspan="6">Click "Run PM &amp; SLA Scheduler Now" or send a test alert.</td></tr>'}</tbody>
+        </table></div>
+      </div>
+    `;
+
+    document.getElementById('auto-run-now').addEventListener('click', async () => {
+      const r = await api('/api/automation/run', { method: 'POST', body: '{}' });
+      toast(`Scheduler ran: ${r.generatedWos.length} PM WOs, ${r.slaAlerts.length} SLA alerts`);
+      await refreshAll();
+    });
+    document.getElementById('auto-test-email').addEventListener('click', async () => {
+      await api('/api/automation/test', { method: 'POST', body: JSON.stringify({ channel: 'EMAIL', recipient: 'admin@farhan.corp', subject: 'Farhan EAM Email Test' }) });
+      toast('Email alert dispatched to outbox');
+      await refreshAll();
+    });
+    document.getElementById('auto-test-wa').addEventListener('click', async () => {
+      await api('/api/automation/test', { method: 'POST', body: JSON.stringify({ channel: 'WHATSAPP', recipient: '+966500000000', subject: 'Farhan EAM WhatsApp Test' }) });
+      toast('WhatsApp alert dispatched to outbox');
+      await refreshAll();
+    });
   }
 
   // ==================== SERVICE REQUESTS, SPATIAL, SCHEDULER, ROUTES, WO, ASSETS, ETC. ====================
@@ -538,14 +728,64 @@
     root.querySelectorAll('[data-wr]').forEach((tr) => tr.addEventListener('click', async () => { state.selectedWoId = Number(tr.dataset.wr); state.woTab = 'main'; await loadWoDetail(state.selectedWoId); renderApp(); }));
   }
 
+  function renderPhotosPanel(host, entityType, entityId, attachments = []) {
+    host.innerHTML = `
+      <div class="panel">
+        <div class="panel-head">
+          <h3>S3 / Field Proof Photos (${attachments.length})</h3>
+          <span class="tag tag-neutral">Driver: ${esc((state.platform?.storageDriver || 'local').toUpperCase())}</span>
+        </div>
+        <div class="panel-body">
+          ${hasPerm('uploadAttachments') ? `
+          <form id="att-upload-form" class="field-grid-2">
+            <div class="field"><label for="att-file">Capture / Upload Photo or PDF</label><input id="att-file" type="file" accept="image/*,.pdf" capture="environment" class="input" required /></div>
+            <div class="field"><label for="att-cap">Caption / Tag (Before / After / Inspection)</label><input id="att-cap" class="input" placeholder="e.g. Chiller motor bearing housing before LOTO" /></div>
+            <div class="field full"><button class="btn btn-primary" type="submit">Upload Photo Attachment</button></div>
+          </form>` : ''}
+          <div class="photo-grid">
+            ${attachments.map((att) => `
+              <div class="photo-card">
+                ${att.mime_type.startsWith('image/')
+                  ? `<img class="photo-thumb" src="/api/attachments/${att.id}/file" alt="${esc(att.caption || att.file_name)}" />`
+                  : `<div class="photo-thumb" style="display:grid;place-items:center;color:#fff;font-weight:700;">PDF</div>`}
+                <div class="photo-meta">
+                  <div><strong>${esc(att.caption || att.file_name)}</strong></div>
+                  <div class="sub mono">${esc(att.storage_driver.toUpperCase())} · ${Math.max(1, Math.round((att.byte_size || 0) / 1024))} KB</div>
+                </div>
+              </div>
+            `).join('') || '<div class="sub" style="margin-top:10px;">No photos attached yet.</div>'}
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById('att-upload-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const file = document.getElementById('att-file').files[0];
+      if (!file) return;
+      const caption = document.getElementById('att-cap').value.trim();
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      await api('/api/attachments', {
+        method: 'POST',
+        body: JSON.stringify({ entity_type: entityType, entity_id: entityId, file_name: file.name, mime_type: file.type || 'image/png', data_base64: dataUrl, caption })
+      });
+      toast('Photo uploaded');
+      await refreshAll();
+    });
+  }
+
   function renderWoRecord(root) {
-    const d = state.woDetail, w = d.workOrder;
+    const d = state.woDetail, w = d.workOrder, atts = d.attachments || [];
     const flow = ['WAPPR', 'APPR', 'INPRG', 'COMP', 'CLOSE'], idx = flow.indexOf(w.status === 'WMATL' ? 'APPR' : w.status);
     const trans = { WAPPR: ['APPR', 'WMATL'], APPR: ['INPRG', 'WMATL'], INPRG: ['WMATL', 'COMP'], WMATL: ['APPR', 'INPRG'], COMP: ['CLOSE'], CLOSE: [] }[w.status] || [];
     root.innerHTML = `
       <div class="app-bar"><div><button class="btn btn-sm btn-secondary" id="wb">&larr; List</button> <strong class="mono">${esc(w.wo_num)}</strong> <span class="tag ${tagCls(w.status)}">${esc(w.status)}</span></div><div style="display:flex;gap:8px;">${(w.loto_required && !w.loto_verified && hasPerm('updateWo')) ? '<button class="btn btn-secondary" id="vl">Verify LOTO</button>' : ''}${hasPerm('updateWo') ? trans.map((s) => `<button class="btn btn-primary" data-ws="${s}">&rarr; ${s}</button>`).join('') : ''}</div></div>
       <div class="stepper">${flow.map((s, i) => `<div class="step-node ${i < idx ? 'done' : i === idx ? 'current' : ''}"><span class="step-dot">${i < idx ? '&#10003;' : i + 1}</span><span class="mono">${s}</span></div>${i < 4 ? '<div class="step-line"></div>' : ''}`).join('')}</div>
-      <div class="record-tabs">${[['main', 'Work Order'], ['plans', `Tasks (${d.tasks.length})`], ['actuals', 'Actuals'], ['failure', 'Failure'], ['log', `Audit (${d.auditLogs.length})`]].map(([k, l]) => `<button class="record-tab ${state.woTab === k ? 'active' : ''}" data-wt="${k}">${l}</button>`).join('')}</div>
+      <div class="record-tabs">${[['main', 'Work Order'], ['plans', `Tasks (${d.tasks.length})`], ['actuals', 'Actuals'], ['photos', `Photos (${atts.length})`], ['failure', 'Failure'], ['log', `Audit (${d.auditLogs.length})`]].map(([k, l]) => `<button class="record-tab ${state.woTab === k ? 'active' : ''}" data-wt="${k}">${l}</button>`).join('')}</div>
       <div id="wth"></div>`;
     document.getElementById('wb').addEventListener('click', () => { state.selectedWoId = null; renderApp(); });
     document.getElementById('vl')?.addEventListener('click', async () => { await api(`/api/work-orders/${w.id}`, { method: 'PATCH', body: JSON.stringify({ loto_verified: 1 }) }); toast('LOTO verified'); await refreshAll(); });
@@ -559,8 +799,10 @@
       h.querySelectorAll('[data-tc]').forEach((b) => b.addEventListener('click', async () => { await api(`/api/wo-tasks/${b.dataset.tc}`, { method: 'PATCH', body: JSON.stringify({ status: 'COMP' }) }); await refreshAll(); }));
     } else if (state.woTab === 'actuals') {
       h.innerHTML = `<div class="grid-2"><div class="panel"><div class="panel-head"><h3>Labor</h3></div><div class="panel-body">${hasPerm('postActuals') ? `<form id="lf" class="field-grid-2"><div class="field"><label for="lh">Hrs</label><input id="lh" type="number" step="0.5" class="input" name="regular_hrs" value="2"/></div><div class="field"><button class="btn btn-primary" style="margin-top:18px;">Post Labor</button></div></form>` : ''}<table>${d.laborActuals.map((l) => `<tr><td>${esc(l.technician)}</td><td>${l.regular_hrs}h</td><td>${fmtMoney(l.line_cost)}</td></tr>`).join('')}</table></div></div><div class="panel"><div class="panel-head"><h3>Materials</h3></div><div class="panel-body">${hasPerm('postActuals') ? `<form id="mf" class="field-grid-2"><div class="field"><label for="mi">Item</label><select id="mi" class="select" name="item_id">${state.data.inventory.map((i) => `<option value="${i.id}">${esc(i.item_num)} (${i.cur_bal})</option>`).join('')}</select></div><div class="field"><label for="mq">Qty</label><input id="mq" type="number" class="input" name="quantity" value="1" min="1"/></div><div class="field full"><button class="btn btn-primary">Issue Part</button></div></form>` : ''}<table>${d.materialActuals.map((m) => `<tr><td class="mono">${esc(m.item_num)}</td><td>${m.quantity}</td><td>${fmtMoney(m.line_cost)}</td></tr>`).join('')}</table></div></div></div>`;
-      document.getElementById('lf')?.addEventListener('submit', async (e) => { e.preventDefault(); await api(`/api/work-orders/${w.id}/labor`, { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast('Labor posted'); await refreshAll(); });
-      document.getElementById('mf')?.addEventListener('submit', async (e) => { e.preventDefault(); try { await api(`/api/work-orders/${w.id}/materials`, { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast('Material issued'); await refreshAll(); } catch (err) { toast(err.message, true); } });
+      document.getElementById('lf')?.addEventListener('submit', async (e) => { e.preventDefault(); const r = await api(`/api/work-orders/${w.id}/labor`, { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast(r.offlineQueued ? 'Queued offline in IndexedDB' : 'Labor posted'); await refreshAll(); });
+      document.getElementById('mf')?.addEventListener('submit', async (e) => { e.preventDefault(); try { const r = await api(`/api/work-orders/${w.id}/materials`, { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast(r.offlineQueued ? 'Queued offline in IndexedDB' : 'Material issued'); await refreshAll(); } catch (err) { toast(err.message, true); } });
+    } else if (state.woTab === 'photos') {
+      renderPhotosPanel(h, 'WO', w.id, atts);
     } else if (state.woTab === 'failure') {
       h.innerHTML = `<div class="panel"><div class="panel-body"><form id="ff" class="field-grid"><div class="field"><label for="f1">Class</label><input id="f1" class="input" name="failure_class" value="${esc(w.failure_class || '')}"/></div><div class="field"><label for="f2">Problem</label><input id="f2" class="input" name="problem_code" value="${esc(w.problem_code || '')}"/></div><div class="field"><label for="f3">Cause</label><input id="f3" class="input" name="cause_code" value="${esc(w.cause_code || '')}"/></div><div class="field"><label for="f4">Remedy</label><input id="f4" class="input" name="remedy_code" value="${esc(w.remedy_code || '')}"/></div>${hasPerm('updateWo') ? '<div class="field full"><button class="btn btn-primary">Save</button></div>' : ''}</form></div></div>`;
       document.getElementById('ff')?.addEventListener('submit', async (e) => { e.preventDefault(); await api(`/api/work-orders/${w.id}`, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast('Saved'); await refreshAll(); });
@@ -577,14 +819,15 @@
   }
 
   function renderAssetRecord(root) {
-    const d = state.assetDetail, a = d.asset;
-    root.innerHTML = `<div class="app-bar"><div><button class="btn btn-sm btn-secondary" id="ab">&larr; List</button> <strong class="mono">${esc(a.asset_num)}</strong> — ${esc(a.description)}</div></div><div class="record-tabs">${[['main', 'Asset'], ['meters', `Meters (${d.meters.length})`], ['bom', `BOM (${d.spareParts.length})`], ['hist', `History (${d.workHistory.length})`]].map(([k, l]) => `<button class="record-tab ${state.assetTab === k ? 'active' : ''}" data-at="${k}">${l}</button>`).join('')}</div><div id="ah"></div>`;
+    const d = state.assetDetail, a = d.asset, atts = d.attachments || [];
+    root.innerHTML = `<div class="app-bar"><div><button class="btn btn-sm btn-secondary" id="ab">&larr; List</button> <strong class="mono">${esc(a.asset_num)}</strong> — ${esc(a.description)}</div></div><div class="record-tabs">${[['main', 'Asset'], ['meters', `Meters (${d.meters.length})`], ['bom', `BOM (${d.spareParts.length})`], ['photos', `Photos (${atts.length})`], ['hist', `History (${d.workHistory.length})`]].map(([k, l]) => `<button class="record-tab ${state.assetTab === k ? 'active' : ''}" data-at="${k}">${l}</button>`).join('')}</div><div id="ah"></div>`;
     document.getElementById('ab').addEventListener('click', () => { state.selectedAssetId = null; renderApp(); });
     root.querySelectorAll('[data-at]').forEach((b) => b.addEventListener('click', () => { state.assetTab = b.dataset.at; renderAssetRecord(root); }));
     const h = document.getElementById('ah');
     if (state.assetTab === 'main') h.innerHTML = `<div class="panel"><div class="panel-body"><div class="field-grid"><div class="field"><label>Site / Loc</label><div class="ro-val mono">${esc(a.site_id)} · ${esc(a.location_code)}</div></div><div class="field"><label>Health / YTD</label><div class="ro-val">${a.health_score}/100 · ${fmtMoney(a.ytd_cost)}</div></div><div class="field"><label>GL Account</label><div class="ro-val mono">${esc(a.gl_account)}</div></div></div></div></div>`;
     else if (state.assetTab === 'meters') h.innerHTML = `<div class="panel"><table><thead><tr><th>Meter</th><th>Last</th><th>Crit</th></tr></thead><tbody>${d.meters.map((m) => `<tr><td class="mono">${esc(m.meter_name)}</td><td>${m.last_reading} ${esc(m.unit)}</td><td>${m.critical_threshold ?? '—'}</td></tr>`).join('')}</tbody></table></div>`;
     else if (state.assetTab === 'bom') h.innerHTML = `<div class="panel"><table><thead><tr><th>Item</th><th>Description</th><th>Bal</th></tr></thead><tbody>${d.spareParts.map((s) => `<tr><td class="mono">${esc(s.item_num)}</td><td>${esc(s.description)}</td><td>${s.cur_bal}</td></tr>`).join('') || '<tr><td colspan="3">None</td></tr>'}</tbody></table></div>`;
+    else if (state.assetTab === 'photos') renderPhotosPanel(h, 'ASSET', a.id, atts);
     else h.innerHTML = `<div class="panel"><table><thead><tr><th>WO</th><th>Description</th><th>Status</th></tr></thead><tbody>${d.workHistory.map((w) => `<tr><td class="mono">${esc(w.wo_num)}</td><td>${esc(w.description)}</td><td><span class="tag ${tagCls(w.status)}">${esc(w.status)}</span></td></tr>`).join('')}</tbody></table></div>`;
   }
 
@@ -738,6 +981,22 @@
     document.getElementById('new-wo-btn').addEventListener('click', () => openNewWoModal());
     document.getElementById('perm-modal-btn').addEventListener('click', openPermModal);
     document.getElementById('modal-close').addEventListener('click', closeModal);
+
+    async function replayOfflineQueue() {
+      if (!window.FarhanOffline || !navigator.onLine) return;
+      const r = await window.FarhanOffline.syncNow();
+      await refreshSyncStatus();
+      if (r.synced > 0) {
+        toast(`Synced ${r.synced} offline field update(s)`);
+        await refreshAll();
+      } else if (r.errors.length) {
+        toast(r.errors[0], true);
+      }
+    }
+    window.addEventListener('online', replayOfflineQueue);
+    window.addEventListener('offline', () => { refreshSyncStatus(); toast('Offline mode active — updates queue in IndexedDB'); });
+    document.getElementById('pwa-sync-btn')?.addEventListener('click', replayOfflineQueue);
+
     bootstrapSession().catch((err) => toast(err.message, true));
   });
 })();

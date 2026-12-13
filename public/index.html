@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Farhan EAM Suite — Enterprise CAFM &amp; Asset Management</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -29,6 +32,8 @@
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%;height:38px;">Sign In to Workspace</button>
       </form>
+
+      <a id="sso-login-btn" href="/api/auth/sso/login" class="btn btn-secondary sso-btn hidden">Sign in with Microsoft Entra ID (OIDC SSO)</a>
 
       <div class="demo-divider"><span>Or 1-Click Company Role Sign-In (Demo: Farhan@2026)</span></div>
       <div class="demo-roles">
@@ -94,6 +99,7 @@
           <div class="nav-group">SUPPLY &amp; ADMIN</div>
           <button class="nav-link" data-app="inventory"><span class="nav-ico" data-icon="box"></span><span class="nav-txt">Storeroom / Items</span><span class="pill-count warn" id="nav-low-count">0</span></button>
           <button class="nav-link" data-app="purchase-orders"><span class="nav-ico" data-icon="cart"></span><span class="nav-txt">Purchase Orders</span></button>
+          <button class="nav-link" data-app="automation"><span class="nav-ico" data-icon="activity"></span><span class="nav-txt">Automation &amp; Alerts</span></button>
           <button class="nav-link" data-app="admin"><span class="nav-ico" data-icon="shield"></span><span class="nav-txt">Company &amp; Users</span></button>
         </div>
 
@@ -114,6 +120,10 @@
           <span class="live-dot" aria-hidden="true"></span>
           <span class="tag tag-appr" id="strip-group">MAXADMIN</span>
           <span id="strip-summary">Authenticated Enterprise Session</span>
+          <span style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+            <span class="tag tag-neutral" id="pwa-sync-badge">Online · PWA Ready</span>
+            <button type="button" class="btn btn-sm btn-secondary hidden" id="pwa-sync-btn">Sync Queue</button>
+          </span>
         </div>
         <main class="main-canvas" id="main-canvas"></main>
       </div>
@@ -131,6 +141,7 @@
   </div>
 
   <div class="toast-stack" id="toast-stack"></div>
+  <script src="/offline.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

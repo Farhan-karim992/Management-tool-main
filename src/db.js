@@ -11,12 +11,43 @@ const DEFAULT_DB_PATH = isServerless
   ? path.join(os.tmpdir(), 'farhan_eam_v3.db')
   : path.join(__dirname, '..', 'data', 'farhan_eam_v3.db');
 
-function initSchema(db) {
-  db.exec(`
-    PRAGMA foreign_keys = ON;
+function translateSqlToPostgres(sql) {
+  let out = '';
+  let idx = 1;
+  let inSingle = false;
+  for (let i = 0; i < sql.length; i += 1) {
+    const ch = sql[i];
+    if (ch === "'") {
+      if (inSingle && sql[i + 1] === "'") {
+        out += "''";
+        i += 1;
+        continue;
+      }
+      inSingle = !inSingle;
+      out += ch;
+      continue;
+    }
+    if (!inSingle && ch === '?') {
+      out += `$${idx}`;
+      idx += 1;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function getSchemaDdl(dialect) {
+  const isPg = dialect === 'postgres';
+  const pk = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+  const real = isPg ? 'DOUBLE PRECISION' : 'REAL';
+  const nowDefault = isPg ? 'CURRENT_TIMESTAMP' : "(datetime('now'))";
+
+  return `
+    ${isPg ? '' : 'PRAGMA foreign_keys = ON;'}
 
     CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       username TEXT NOT NULL UNIQUE,
       email TEXT NOT NULL UNIQUE,
       full_name TEXT NOT NULL,
@@ -24,12 +55,14 @@ function initSchema(db) {
       maxgroup TEXT NOT NULL DEFAULT 'REQUESTER',
       site_scope TEXT,
       password_hash TEXT NOT NULL,
+      auth_provider TEXT NOT NULL DEFAULT 'local',
+      external_sub TEXT,
       active INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
     );
 
     CREATE TABLE IF NOT EXISTS sites (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       org_id TEXT NOT NULL DEFAULT 'FARHAN-CORP',
       site_id TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
@@ -38,7 +71,7 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS locations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       location_code TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       parent_id INTEGER REFERENCES locations(id) ON DELETE CASCADE,
@@ -58,14 +91,14 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS leases (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       lease_num TEXT NOT NULL UNIQUE,
       site_id TEXT NOT NULL,
       landlord TEXT NOT NULL,
       contract_title TEXT NOT NULL,
       area_sqm INTEGER NOT NULL DEFAULT 0,
-      monthly_rent REAL NOT NULL DEFAULT 0,
-      escalation_pct REAL NOT NULL DEFAULT 3.0,
+      monthly_rent ${real} NOT NULL DEFAULT 0,
+      escalation_pct ${real} NOT NULL DEFAULT 3.0,
       start_date TEXT NOT NULL,
       end_date TEXT NOT NULL,
       notice_date TEXT NOT NULL,
@@ -73,7 +106,7 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS reservations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       res_num TEXT NOT NULL UNIQUE,
       site_id TEXT NOT NULL,
       location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
@@ -88,7 +121,7 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS failure_codes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       failure_class TEXT NOT NULL,
       problem_code TEXT NOT NULL,
       cause_code TEXT NOT NULL,
@@ -97,17 +130,17 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS sla_rules (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       sla_num TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       priority INTEGER NOT NULL,
-      response_hrs REAL NOT NULL,
-      resolve_hrs REAL NOT NULL,
+      response_hrs ${real} NOT NULL,
+      resolve_hrs ${real} NOT NULL,
       escalation_group TEXT NOT NULL DEFAULT 'PLANNER'
     );
 
     CREATE TABLE IF NOT EXISTS assets (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       asset_num TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       parent_asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,
@@ -122,36 +155,36 @@ function initSchema(db) {
       health_score INTEGER NOT NULL DEFAULT 92,
       failure_class TEXT NOT NULL DEFAULT 'ROTATING',
       gl_account TEXT NOT NULL DEFAULT '6100-OPS',
-      purchase_price REAL NOT NULL DEFAULT 0,
-      ytd_cost REAL NOT NULL DEFAULT 0,
+      purchase_price ${real} NOT NULL DEFAULT 0,
+      ytd_cost ${real} NOT NULL DEFAULT 0,
       install_date TEXT NOT NULL,
       specs_json TEXT NOT NULL DEFAULT '{}'
     );
 
     CREATE TABLE IF NOT EXISTS asset_meters (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
       meter_name TEXT NOT NULL,
       meter_type TEXT NOT NULL DEFAULT 'CONTINUOUS',
       unit TEXT NOT NULL,
-      last_reading REAL NOT NULL DEFAULT 0,
-      warning_threshold REAL,
-      critical_threshold REAL,
+      last_reading ${real} NOT NULL DEFAULT 0,
+      warning_threshold ${real},
+      critical_threshold ${real},
       last_read_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS meter_readings (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       meter_id INTEGER NOT NULL REFERENCES asset_meters(id) ON DELETE CASCADE,
-      reading_value REAL NOT NULL,
-      delta_value REAL NOT NULL DEFAULT 0,
+      reading_value ${real} NOT NULL,
+      delta_value ${real} NOT NULL DEFAULT 0,
       inspector TEXT NOT NULL,
       note TEXT NOT NULL DEFAULT '',
       recorded_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS item_master (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       item_num TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       commodity_group TEXT NOT NULL,
@@ -161,11 +194,11 @@ function initSchema(db) {
       cur_bal INTEGER NOT NULL DEFAULT 0 CHECK (cur_bal >= 0),
       min_level INTEGER NOT NULL DEFAULT 4,
       reorder_qty INTEGER NOT NULL DEFAULT 10,
-      unit_cost REAL NOT NULL DEFAULT 0
+      unit_cost ${real} NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS asset_spare_parts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
       item_id INTEGER NOT NULL REFERENCES item_master(id) ON DELETE CASCADE,
       qty_required INTEGER NOT NULL DEFAULT 1,
@@ -173,18 +206,18 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS job_plans (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       jp_num TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       work_type TEXT NOT NULL DEFAULT 'PM',
-      est_duration_hrs REAL NOT NULL DEFAULT 2.0,
+      est_duration_hrs ${real} NOT NULL DEFAULT 2.0,
       tasks_json TEXT NOT NULL DEFAULT '[]',
       planned_labor_json TEXT NOT NULL DEFAULT '[]',
       planned_materials_json TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS pm_schedules (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       pm_num TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
@@ -194,7 +227,7 @@ function initSchema(db) {
       frequency INTEGER NOT NULL DEFAULT 30,
       freq_unit TEXT NOT NULL DEFAULT 'DAYS',
       meter_name TEXT,
-      meter_interval REAL,
+      meter_interval ${real},
       next_due_date TEXT NOT NULL,
       priority INTEGER NOT NULL DEFAULT 3,
       lead_craft TEXT NOT NULL DEFAULT 'MECH',
@@ -202,7 +235,7 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS routes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       route_num TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       site_id TEXT NOT NULL DEFAULT 'JUBAIL-01',
@@ -212,7 +245,7 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS route_stops (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       route_id INTEGER NOT NULL REFERENCES routes(id) ON DELETE CASCADE,
       stop_seq INTEGER NOT NULL,
       location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
@@ -221,7 +254,7 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS work_orders (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       wo_num TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       long_description TEXT NOT NULL DEFAULT '',
@@ -241,12 +274,12 @@ function initSchema(db) {
       gl_account TEXT NOT NULL DEFAULT '6100-OPS',
       target_start TEXT NOT NULL,
       target_finish TEXT NOT NULL,
-      est_labor_hrs REAL NOT NULL DEFAULT 0,
-      est_labor_cost REAL NOT NULL DEFAULT 0,
-      est_mat_cost REAL NOT NULL DEFAULT 0,
-      act_labor_hrs REAL NOT NULL DEFAULT 0,
-      act_labor_cost REAL NOT NULL DEFAULT 0,
-      act_mat_cost REAL NOT NULL DEFAULT 0,
+      est_labor_hrs ${real} NOT NULL DEFAULT 0,
+      est_labor_cost ${real} NOT NULL DEFAULT 0,
+      est_mat_cost ${real} NOT NULL DEFAULT 0,
+      act_labor_hrs ${real} NOT NULL DEFAULT 0,
+      act_labor_cost ${real} NOT NULL DEFAULT 0,
+      act_mat_cost ${real} NOT NULL DEFAULT 0,
       failure_class TEXT,
       problem_code TEXT,
       cause_code TEXT,
@@ -257,7 +290,7 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS service_requests (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       sr_num TEXT NOT NULL UNIQUE,
       description TEXT NOT NULL,
       long_description TEXT NOT NULL DEFAULT '',
@@ -276,38 +309,38 @@ function initSchema(db) {
     );
 
     CREATE TABLE IF NOT EXISTS wo_tasks (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       wo_id INTEGER NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
       task_seq INTEGER NOT NULL,
       description TEXT NOT NULL,
       craft TEXT NOT NULL DEFAULT 'MECH',
-      est_hrs REAL NOT NULL DEFAULT 1.0,
+      est_hrs ${real} NOT NULL DEFAULT 1.0,
       status TEXT NOT NULL DEFAULT 'WAPPR'
     );
 
     CREATE TABLE IF NOT EXISTS wo_labor_actuals (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       wo_id INTEGER NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
       craft TEXT NOT NULL,
       technician TEXT NOT NULL,
-      regular_hrs REAL NOT NULL,
-      hourly_rate REAL NOT NULL,
-      line_cost REAL NOT NULL,
+      regular_hrs ${real} NOT NULL,
+      hourly_rate ${real} NOT NULL,
+      line_cost ${real} NOT NULL,
       trans_date TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS wo_material_actuals (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       wo_id INTEGER NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
       item_id INTEGER NOT NULL REFERENCES item_master(id) ON DELETE RESTRICT,
       quantity INTEGER NOT NULL,
-      unit_cost REAL NOT NULL,
-      line_cost REAL NOT NULL,
+      unit_cost ${real} NOT NULL,
+      line_cost ${real} NOT NULL,
       trans_date TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS purchase_orders (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       po_num TEXT NOT NULL UNIQUE,
       vendor_name TEXT NOT NULL,
       vendor_code TEXT NOT NULL,
@@ -316,35 +349,165 @@ function initSchema(db) {
       storeroom_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
       order_date TEXT NOT NULL,
       required_date TEXT NOT NULL,
-      total_cost REAL NOT NULL DEFAULT 0,
+      total_cost ${real} NOT NULL DEFAULT 0,
       notes TEXT NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS po_lines (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       po_id INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
       line_num INTEGER NOT NULL,
       item_id INTEGER NOT NULL REFERENCES item_master(id) ON DELETE RESTRICT,
       order_qty INTEGER NOT NULL,
       received_qty INTEGER NOT NULL DEFAULT 0,
-      unit_cost REAL NOT NULL,
-      line_cost REAL NOT NULL
+      unit_cost ${real} NOT NULL,
+      line_cost ${real} NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS wo_audit_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id ${pk},
       wo_id INTEGER NOT NULL REFERENCES work_orders(id) ON DELETE CASCADE,
       actor TEXT NOT NULL,
       action TEXT NOT NULL,
       memo TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
-  `);
+
+    CREATE TABLE IF NOT EXISTS attachments (
+      id ${pk},
+      entity_type TEXT NOT NULL,
+      entity_id INTEGER NOT NULL,
+      file_name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      byte_size INTEGER NOT NULL DEFAULT 0,
+      storage_driver TEXT NOT NULL DEFAULT 'local',
+      storage_key TEXT NOT NULL,
+      caption TEXT NOT NULL DEFAULT '',
+      uploaded_by TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notification_logs (
+      id ${pk},
+      channel TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      recipient TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'SIMULATED',
+      error_msg TEXT NOT NULL DEFAULT '',
+      ref_entity TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sso_configs (
+      id ${pk},
+      provider TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      issuer_url TEXT NOT NULL DEFAULT '',
+      tenant_id TEXT NOT NULL DEFAULT '',
+      client_id TEXT NOT NULL DEFAULT '',
+      client_secret TEXT NOT NULL DEFAULT '',
+      redirect_uri TEXT NOT NULL DEFAULT '',
+      default_maxgroup TEXT NOT NULL DEFAULT 'REQUESTER',
+      enabled INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+  `;
 }
 
-function seedDatabase(db) {
-  const count = db.prepare('SELECT COUNT(*) AS c FROM sites').get().c;
-  if (count > 0) return;
+function wrapSqliteConnection(rawDb) {
+  const api = {
+    dialect: 'sqlite',
+    raw: rawDb,
+    async get(sql, params = []) {
+      return rawDb.prepare(sql).get(...params);
+    },
+    async all(sql, params = []) {
+      return rawDb.prepare(sql).all(...params);
+    },
+    async run(sql, params = []) {
+      const info = rawDb.prepare(sql).run(...params);
+      return { lastInsertRowid: Number(info.lastInsertRowid || 0), changes: Number(info.changes || 0) };
+    },
+    async exec(sql) {
+      rawDb.exec(sql);
+    },
+    async transaction(fn) {
+      rawDb.exec('BEGIN');
+      try {
+        const res = await fn(api);
+        rawDb.exec('COMMIT');
+        return res;
+      } catch (err) {
+        try { rawDb.exec('ROLLBACK'); } catch { /* ignore */ }
+        throw err;
+      }
+    },
+    async close() {
+      rawDb.close();
+    }
+  };
+  return api;
+}
+
+function makePgExecutor(client) {
+  return {
+    dialect: 'postgres',
+    async get(sql, params = []) {
+      const res = await client.query(translateSqlToPostgres(sql), params);
+      return res.rows[0];
+    },
+    async all(sql, params = []) {
+      const res = await client.query(translateSqlToPostgres(sql), params);
+      return res.rows;
+    },
+    async run(sql, params = []) {
+      let pgSql = translateSqlToPostgres(sql).trim();
+      const isInsert = /^\s*INSERT\b/i.test(pgSql) && !/\bRETURNING\b/i.test(pgSql);
+      if (isInsert) pgSql = `${pgSql.replace(/;+$/, '')} RETURNING id`;
+      const res = await client.query(pgSql, params);
+      return {
+        lastInsertRowid: res.rows?.[0]?.id ? Number(res.rows[0].id) : 0,
+        changes: Number(res.rowCount || 0)
+      };
+    }
+  };
+}
+
+function wrapPgPool(pool) {
+  const base = makePgExecutor(pool);
+  return {
+    dialect: 'postgres',
+    pool,
+    ...base,
+    async exec(sql) {
+      await pool.query(sql);
+    },
+    async transaction(fn) {
+      const client = await pool.connect();
+      const tx = makePgExecutor(client);
+      try {
+        await client.query('BEGIN');
+        const res = await fn(tx);
+        await client.query('COMMIT');
+        return res;
+      } catch (err) {
+        try { await client.query('ROLLBACK'); } catch { /* ignore */ }
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    async close() {
+      await pool.end();
+    }
+  };
+}
+
+async function seedDatabase(db) {
+  const countRow = await db.get('SELECT COUNT(*) AS c FROM sites');
+  if (Number(countRow?.c || 0) > 0) return;
 
   const now = Date.now();
   const hrsAgo = (h) => new Date(now - h * 3600000).toISOString();
@@ -355,163 +518,131 @@ function seedDatabase(db) {
   const defaultPass = process.env.ADMIN_PASSWORD || 'Farhan@2026';
   const passHash = hashPassword(defaultPass);
 
-  db.exec('BEGIN');
-  try {
-    // Company Users
-    const insUser = db.prepare(`
+  await db.transaction(async (tx) => {
+    const insUserSql = `
       INSERT INTO users (username, email, full_name, job_title, maxgroup, site_scope, password_hash, active)
       VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-    `);
-    insUser.run('admin', 'admin@farhan.corp', 'Farhan Karim', 'EAM & CAFM System Administrator', 'MAXADMIN', null, passHash);
-    insUser.run('planner', 'planner@farhan.corp', 'Nadia Al-Harbi', 'Senior Maintenance & Space Planner', 'PLANNER', null, passHash);
-    insUser.run('tech', 'tech@farhan.corp', 'Bilal Raza', 'Lead Mechanical & Reliability Tech', 'TECHNICIAN', 'JUBAIL-01', passHash);
-    insUser.run('storeroom', 'storeroom@farhan.corp', 'Tariq Mahmood', 'Materials & Procurement Lead', 'STOREROOM', null, passHash);
-    insUser.run('occupant', 'occupant@farhan.corp', 'Sarah Jenkins', 'Building Occupant · RIYADH-HQ', 'REQUESTER', 'RIYADH-HQ', passHash);
+    `;
+    await tx.run(insUserSql, ['admin', 'admin@farhan.corp', 'Farhan Karim', 'EAM & CAFM System Administrator', 'MAXADMIN', null, passHash]);
+    await tx.run(insUserSql, ['planner', 'planner@farhan.corp', 'Nadia Al-Harbi', 'Senior Maintenance & Space Planner', 'PLANNER', null, passHash]);
+    await tx.run(insUserSql, ['tech', 'tech@farhan.corp', 'Bilal Raza', 'Lead Mechanical & Reliability Tech', 'TECHNICIAN', 'JUBAIL-01', passHash]);
+    await tx.run(insUserSql, ['storeroom', 'storeroom@farhan.corp', 'Tariq Mahmood', 'Materials & Procurement Lead', 'STOREROOM', null, passHash]);
+    await tx.run(insUserSql, ['occupant', 'occupant@farhan.corp', 'Sarah Jenkins', 'Building Occupant · RIYADH-HQ', 'REQUESTER', 'RIYADH-HQ', passHash]);
 
-    // Sites
-    const insSite = db.prepare('INSERT INTO sites (org_id, site_id, description, city, gl_prefix) VALUES (?, ?, ?, ?, ?)');
-    insSite.run('FARHAN-CORP', 'JUBAIL-01', 'Al-Jubail Industrial Utility & Process Complex', 'Jubail', '6100');
-    insSite.run('FARHAN-CORP', 'RIYADH-HQ', 'Riyadh KAFD Corporate & Data Campus', 'Riyadh', '6400');
+    const insSiteSql = 'INSERT INTO sites (org_id, site_id, description, city, gl_prefix) VALUES (?, ?, ?, ?, ?)';
+    await tx.run(insSiteSql, ['FARHAN-CORP', 'JUBAIL-01', 'Al-Jubail Industrial Utility & Process Complex', 'Jubail', '6100']);
+    await tx.run(insSiteSql, ['FARHAN-CORP', 'RIYADH-HQ', 'Riyadh KAFD Corporate & Data Campus', 'Riyadh', '6400']);
 
-    // Locations
-    const insLoc = db.prepare(`
+    const insLocSql = `
       INSERT INTO locations (location_code, description, parent_id, type, site_id, status, floor_label, gl_account, area_sqm, capacity, occupied, is_bookable, map_x, map_y, map_w, map_h)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insLoc.run('SITE-IND-01', 'Al-Jubail Complex Root', null, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-PLT', 18500, 120, 74, 0, 0, 0, 0, 0); // 1
-    insLoc.run('UTIL-PLANT', 'Central Utilities & Chiller Plant', 1, 'SYSTEM', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-UTL', 4200, 24, 14, 0, 0, 0, 0, 0); // 2
-    insLoc.run('BAY-CHW-01', 'Chiller Bay #1 (1200T Centrifugal)', 2, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-HVAC', 1200, 8, 5, 0, 40, 40, 280, 200); // 3
-    insLoc.run('BAY-BOIL-02', 'Steam Boiler & Deaerator Skid', 2, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-STM', 950, 6, 3, 0, 340, 40, 260, 200); // 4
-    insLoc.run('PWR-SUB-A', 'Main 33kV Substation & Switchyard', 1, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6200-ELEC', 1400, 10, 4, 0, 620, 40, 240, 200); // 5
-    insLoc.run('LINE-COMP-01', 'Process Gas Compression Train #1', 1, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6300-ROT', 2800, 16, 11, 0, 40, 265, 560, 210); // 6
-    insLoc.run('STR-MAIN-01', 'Central Spare Parts Storeroom A', 1, 'STOREROOM', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-INV', 850, 12, 6, 0, 620, 265, 240, 210); // 7
+    `;
+    await tx.run(insLocSql, ['SITE-IND-01', 'Al-Jubail Complex Root', null, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-PLT', 18500, 120, 74, 0, 0, 0, 0, 0]);
+    await tx.run(insLocSql, ['UTIL-PLANT', 'Central Utilities & Chiller Plant', 1, 'SYSTEM', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-UTL', 4200, 24, 14, 0, 0, 0, 0, 0]);
+    await tx.run(insLocSql, ['BAY-CHW-01', 'Chiller Bay #1 (1200T Centrifugal)', 2, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-HVAC', 1200, 8, 5, 0, 40, 40, 280, 200]);
+    await tx.run(insLocSql, ['BAY-BOIL-02', 'Steam Boiler & Deaerator Skid', 2, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-STM', 950, 6, 3, 0, 340, 40, 260, 200]);
+    await tx.run(insLocSql, ['PWR-SUB-A', 'Main 33kV Substation & Switchyard', 1, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6200-ELEC', 1400, 10, 4, 0, 620, 40, 240, 200]);
+    await tx.run(insLocSql, ['LINE-COMP-01', 'Process Gas Compression Train #1', 1, 'OPERATING', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6300-ROT', 2800, 16, 11, 0, 40, 265, 560, 210]);
+    await tx.run(insLocSql, ['STR-MAIN-01', 'Central Spare Parts Storeroom A', 1, 'STOREROOM', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-INV', 850, 12, 6, 0, 620, 265, 240, 210]);
 
-    insLoc.run('SITE-RYD-01', 'Riyadh Corporate Campus Root', null, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-FAC', 9200, 180, 132, 0, 0, 0, 0, 0); // 8
-    insLoc.run('RYD-12-EXEC', 'Executive Suite & Command Majlis', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-EXC', 420, 28, 19, 1, 40, 40, 270, 200); // 9 (bookable)
-    insLoc.run('RYD-12-DC', 'Tier-3 Server & CRAC Cooling Hall', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-IT', 310, 8, 3, 0, 330, 40, 260, 200); // 10
-    insLoc.run('RYD-12-MECH', 'North Mechanical AHU & Riser Room', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-MEP', 240, 6, 2, 0, 610, 40, 250, 200); // 11
-    insLoc.run('RYD-12-WORK', 'Engineering & Operations Open Floor', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-OPS', 1650, 96, 78, 1, 40, 265, 820, 210); // 12 (bookable)
+    await tx.run(insLocSql, ['SITE-RYD-01', 'Riyadh Corporate Campus Root', null, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-FAC', 9200, 180, 132, 0, 0, 0, 0, 0]);
+    await tx.run(insLocSql, ['RYD-12-EXEC', 'Executive Suite & Command Majlis', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-EXC', 420, 28, 19, 1, 40, 40, 270, 200]);
+    await tx.run(insLocSql, ['RYD-12-DC', 'Tier-3 Server & CRAC Cooling Hall', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-IT', 310, 8, 3, 0, 330, 40, 260, 200]);
+    await tx.run(insLocSql, ['RYD-12-MECH', 'North Mechanical AHU & Riser Room', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-MEP', 240, 6, 2, 0, 610, 40, 250, 200]);
+    await tx.run(insLocSql, ['RYD-12-WORK', 'Engineering & Operations Open Floor', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-OPS', 1650, 96, 78, 1, 40, 265, 820, 210]);
 
-    // Real Estate Leases
-    const insLease = db.prepare(`
+    const insLeaseSql = `
       INSERT INTO leases (lease_num, site_id, landlord, contract_title, area_sqm, monthly_rent, escalation_pct, start_date, end_date, notice_date, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insLease.run('LSE-JUB-01', 'JUBAIL-01', 'Royal Commission Industrial Properties', 'Jubail Plot 42 Utility Complex Ground Lease', 18500, 42500, 2.5, daysAgo(620), daysAhead(475), daysAhead(110), 'ACTIVE');
-    insLease.run('LSE-RYD-12', 'RIYADH-HQ', 'KAFD Development & Management Co.', 'Tower 4 Level 12 & Data Hall Corporate Lease', 9200, 88000, 4.0, daysAgo(300), daysAhead(65), daysAhead(15), 'NOTICE_WINDOW');
+    `;
+    await tx.run(insLeaseSql, ['LSE-JUB-01', 'JUBAIL-01', 'Royal Commission Industrial Properties', 'Jubail Plot 42 Utility Complex Ground Lease', 18500, 42500, 2.5, daysAgo(620), daysAhead(475), daysAhead(110), 'ACTIVE']);
+    await tx.run(insLeaseSql, ['LSE-RYD-12', 'RIYADH-HQ', 'KAFD Development & Management Co.', 'Tower 4 Level 12 & Data Hall Corporate Lease', 9200, 88000, 4.0, daysAgo(300), daysAhead(65), daysAhead(15), 'NOTICE_WINDOW']);
 
-    // Room & Desk Reservations
-    const insRes = db.prepare(`
+    const insResSql = `
       INSERT INTO reservations (res_num, site_id, location_id, title, reserved_by, res_date, start_time, end_time, attendees, status, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insRes.run('RES-5001', 'RIYADH-HQ', 9, 'Q4 Portfolio & Reliability Review', 'Farhan Karim', daysAhead(0), '10:00', '11:30', 14, 'CONFIRMED', hrsAgo(4));
-    insRes.run('RES-5002', 'RIYADH-HQ', 12, 'Engineering Hot-Desk Pod B', 'Sarah Jenkins', daysAhead(0), '09:00', '17:00', 1, 'CHECKED_IN', hrsAgo(3));
+    `;
+    await tx.run(insResSql, ['RES-5001', 'RIYADH-HQ', 9, 'Q4 Portfolio & Reliability Review', 'Farhan Karim', daysAhead(0), '10:00', '11:30', 14, 'CONFIRMED', hrsAgo(4)]);
+    await tx.run(insResSql, ['RES-5002', 'RIYADH-HQ', 12, 'Engineering Hot-Desk Pod B', 'Sarah Jenkins', daysAhead(0), '09:00', '17:00', 1, 'CHECKED_IN', hrsAgo(3)]);
 
-    // Failure Codes & SLA Rules
-    const insFc = db.prepare('INSERT INTO failure_codes (failure_class, problem_code, cause_code, remedy_code, description) VALUES (?, ?, ?, ?, ?)');
-    insFc.run('ROTATING', 'VIBRATION', 'BEARING-WEAR', 'REPLACE-BRG', 'High radial vibration caused by rolling-element bearing spalling');
-    insFc.run('ROTATING', 'SEAL-LEAK', 'MECH-SEAL', 'REBUILD-SEAL', 'Process fluid weeping past mechanical shaft seal face');
-    insFc.run('HVAC', 'HI-HEAD-P', 'FOULED-TUBE', 'DESCALE-COND', 'High condenser head pressure due to scale fouling');
-    insFc.run('ELECTRICAL', 'HOTSPOT', 'LOOSE-LUG', 'TORQUE-TERM', 'Infrared hotspot from loose busbar termination');
-    insFc.run('VALVES', 'PASSING', 'SEAT-EROSION', 'LAP-VALVE', 'Control valve passing when commanded closed');
+    const insFcSql = 'INSERT INTO failure_codes (failure_class, problem_code, cause_code, remedy_code, description) VALUES (?, ?, ?, ?, ?)';
+    await tx.run(insFcSql, ['ROTATING', 'VIBRATION', 'BEARING-WEAR', 'REPLACE-BRG', 'High radial vibration caused by rolling-element bearing spalling']);
+    await tx.run(insFcSql, ['ROTATING', 'SEAL-LEAK', 'MECH-SEAL', 'REBUILD-SEAL', 'Process fluid weeping past mechanical shaft seal face']);
+    await tx.run(insFcSql, ['HVAC', 'HI-HEAD-P', 'FOULED-TUBE', 'DESCALE-COND', 'High condenser head pressure due to scale fouling']);
+    await tx.run(insFcSql, ['ELECTRICAL', 'HOTSPOT', 'LOOSE-LUG', 'TORQUE-TERM', 'Infrared hotspot from loose busbar termination']);
+    await tx.run(insFcSql, ['VALVES', 'PASSING', 'SEAT-EROSION', 'LAP-VALVE', 'Control valve passing when commanded closed']);
 
-    const insSla = db.prepare('INSERT INTO sla_rules (sla_num, description, priority, response_hrs, resolve_hrs, escalation_group) VALUES (?, ?, ?, ?, ?, ?)');
-    insSla.run('SLA-CRIT-2H', 'Critical Safety / Production Outage (30m resp / 2h res)', 1, 0.5, 2.0, 'MAXADMIN');
-    insSla.run('SLA-HIGH-8H', 'High Operational Impact (1h resp / 8h res)', 2, 1.0, 8.0, 'PLANNER');
-    insSla.run('SLA-MED-24H', 'Standard Facility / Preventive (4h resp / 24h res)', 3, 4.0, 24.0, 'PLANNER');
+    const insSlaSql = 'INSERT INTO sla_rules (sla_num, description, priority, response_hrs, resolve_hrs, escalation_group) VALUES (?, ?, ?, ?, ?, ?)';
+    await tx.run(insSlaSql, ['SLA-CRIT-2H', 'Critical Safety / Production Outage (30m resp / 2h res)', 1, 0.5, 2.0, 'MAXADMIN']);
+    await tx.run(insSlaSql, ['SLA-HIGH-8H', 'High Operational Impact (1h resp / 8h res)', 2, 1.0, 8.0, 'PLANNER']);
+    await tx.run(insSlaSql, ['SLA-MED-24H', 'Standard Facility / Preventive (4h resp / 24h res)', 3, 4.0, 24.0, 'PLANNER']);
 
-    // Assets
-    const insAsset = db.prepare(`
+    const insAssetSql = `
       INSERT INTO assets (asset_num, description, parent_asset_id, location_id, site_id, asset_type, manufacturer, model, serial_num, status, priority, health_score, failure_class, gl_account, purchase_price, ytd_cost, install_date, specs_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insAsset.run('AST-1000', 'Centrifugal Chiller Train #1 (1200 Ton)', null, 3, 'JUBAIL-01', 'CHILLER', 'Trane', 'CVHF-1200', 'TRN-2021-8801', 'OPERATING', 1, 68, 'HVAC', '6100-HVAC', 420000, 14850, '2021-04-12', '{"Capacity":"1200 TR","Voltage":"4160V"}');
-    insAsset.run('AST-1001', 'Chiller #1 Compressor Drive Motor (900kW)', 1, 3, 'JUBAIL-01', 'MOTOR', 'Siemens', 'SIMOTICS HV 900', 'SIE-2021-4412', 'OPERATING', 1, 58, 'ROTATING', '6100-HVAC', 95000, 6200, '2021-04-12', '{"Power":"900 kW","RPM":"3580"}');
-    insAsset.run('AST-1002', 'Primary Chilled Water Pump P-101A', null, 3, 'JUBAIL-01', 'PUMP', 'Sulzer', 'CPT 150-315', 'SLZ-2022-1190', 'OPERATING', 1, 74, 'ROTATING', '6100-HVAC', 38000, 3400, '2022-01-19', '{"Flow":"420 m3/h","Head":"48 m"}');
-    insAsset.run('AST-1003', '33kV/4.16kV Step-Down Transformer TX-01', null, 5, 'JUBAIL-01', 'TRANSFORMER', 'ABB', 'Resibloc 15MVA', 'ABB-2020-7721', 'OPERATING', 1, 94, 'ELECTRICAL', '6200-ELEC', 310000, 2100, '2020-08-05', '{"Rating":"15 MVA"}');
-    insAsset.run('AST-1004', 'Main 4.16kV Metal-Clad Switchgear SWG-A', null, 5, 'JUBAIL-01', 'SWITCHGEAR', 'Schneider Electric', 'Masterclad 40kA', 'SCH-2020-3302', 'OPERATING', 1, 89, 'ELECTRICAL', '6200-ELEC', 185000, 1750, '2020-08-05', '{"BusRating":"3000 A"}');
-    insAsset.run('AST-1005', 'High-Pressure Steam Boiler BLR-02', null, 4, 'JUBAIL-01', 'BOILER', 'Cleaver-Brooks', 'CBEX Elite 800HP', 'CB-2021-9910', 'NOT READY', 1, 52, 'VALVES', '6100-STM', 275000, 11400, '2021-11-01', '{"Pressure":"17.2 bar"}');
-    insAsset.run('AST-1006', 'Process Gas Screw Compressor C-201', null, 6, 'JUBAIL-01', 'COMPRESSOR', 'Atlas Copco', 'GA 315 VSD+', 'AC-2023-5520', 'OPERATING', 2, 86, 'ROTATING', '6300-ROT', 165000, 2900, '2023-02-14', '{"Flow":"52 m3/min"}');
-    insAsset.run('AST-2001', 'Data Center Precision CRAC Unit A', null, 10, 'RIYADH-HQ', 'HVAC', 'Vertiv', 'Liebert DS 105kW', 'VRT-2024-1102', 'OPERATING', 1, 71, 'HVAC', '6400-IT', 68000, 2400, '2024-01-10', '{"Cooling":"105 kW"}');
-    insAsset.run('AST-2002', 'North Mechanical Floor AHU-12', null, 11, 'RIYADH-HQ', 'HVAC', 'Carrier', '39HQ Aero', 'CRR-2023-4421', 'OPERATING', 2, 88, 'HVAC', '6400-MEP', 44000, 950, '2023-06-15', '{"CFM":"18000"}');
+    `;
+    await tx.run(insAssetSql, ['AST-1000', 'Centrifugal Chiller Train #1 (1200 Ton)', null, 3, 'JUBAIL-01', 'CHILLER', 'Trane', 'CVHF-1200', 'TRN-2021-8801', 'OPERATING', 1, 68, 'HVAC', '6100-HVAC', 420000, 14850, '2021-04-12', '{"Capacity":"1200 TR","Voltage":"4160V"}']);
+    await tx.run(insAssetSql, ['AST-1001', 'Chiller #1 Compressor Drive Motor (900kW)', 1, 3, 'JUBAIL-01', 'MOTOR', 'Siemens', 'SIMOTICS HV 900', 'SIE-2021-4412', 'OPERATING', 1, 58, 'ROTATING', '6100-HVAC', 95000, 6200, '2021-04-12', '{"Power":"900 kW","RPM":"3580"}']);
+    await tx.run(insAssetSql, ['AST-1002', 'Chilled Water Primary Pump P-101A', 1, 3, 'JUBAIL-01', 'PUMP', 'Flowserve', 'Durco Mark 3', 'FLS-2022-1190', 'OPERATING', 2, 84, 'ROTATING', '6100-HVAC', 28000, 1950, '2022-01-20', '{"Flow":"450 m3/h"}']);
+    await tx.run(insAssetSql, ['AST-1003', 'Process Gas Compressor K-201', null, 6, 'JUBAIL-01', 'COMPRESSOR', 'Atlas Copco', 'ZH-7000', 'ATC-2020-3309', 'OPERATING', 1, 88, 'ROTATING', '6300-ROT', 680000, 9400, '2020-09-05', '{"Stages":"3","Bar":"28"}']);
+    await tx.run(insAssetSql, ['AST-1004', '33kV Main Switchgear Lineup SWG-A', null, 5, 'JUBAIL-01', 'SWITCHGEAR', 'ABB', 'UniGear ZS2', 'ABB-2019-7710', 'OPERATING', 1, 94, 'ELECTRICAL', '6200-ELEC', 510000, 2200, '2019-11-15', '{"Voltage":"33 kV"}']);
+    await tx.run(insAssetSql, ['AST-1005', 'Package Water-Tube Steam Boiler BLR-02', null, 4, 'JUBAIL-01', 'BOILER', 'Cleaver-Brooks', 'CBEX-800', 'CLB-2021-5520', 'NOT READY', 1, 44, 'VALVES', '6100-STM', 310000, 11350, '2021-07-02', '{"Steam":"12 TPH"}']);
+    await tx.run(insAssetSql, ['AST-2001', 'Riyadh Rooftop VRF Chiller Plant #1', null, 11, 'RIYADH-HQ', 'CHILLER', 'Carrier', '30XA-0352', 'CAR-2023-9901', 'OPERATING', 1, 91, 'HVAC', '6400-MEP', 185000, 1400, '2023-02-18', '{"Capacity":"350 TR"}']);
+    await tx.run(insAssetSql, ['AST-2002', 'Tier-3 Data Hall Precision CRAC Unit A', null, 10, 'RIYADH-HQ', 'CRAC', 'Vertiv', 'Liebert DS 105', 'VRT-2023-4421', 'OPERATING', 1, 79, 'HVAC', '6400-IT', 76000, 3100, '2023-05-11', '{"Cooling":"105 kW"}']);
+    await tx.run(insAssetSql, ['AST-2003', 'Executive Majlis Dedicated FAHU-12', null, 9, 'RIYADH-HQ', 'AHU', 'York', 'YMA-400', 'YRK-2023-1022', 'OPERATING', 2, 74, 'HVAC', '6400-EXC', 42000, 900, '2023-03-04', '{"Airflow":"6500 CFM"}']);
 
-    // Meters
-    const insMeter = db.prepare('INSERT INTO asset_meters (asset_id, meter_name, meter_type, unit, last_reading, warning_threshold, critical_threshold, last_read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-    insMeter.run(1, 'RUNHRS', 'CONTINUOUS', 'hrs', 18420, 19000, 20000, hrsAgo(4));
-    insMeter.run(2, 'VIBRATION', 'GAUGE', 'mm/s', 6.4, 4.5, 7.1, hrsAgo(2));
-    insMeter.run(3, 'RUNHRS', 'CONTINUOUS', 'hrs', 11250, 12000, 13000, hrsAgo(6));
-    insMeter.run(4, 'OIL-TEMP', 'GAUGE', '°C', 61.5, 75, 85, hrsAgo(1));
-    insMeter.run(6, 'STEAM-PRESS', 'GAUGE', 'bar', 16.8, 17.5, 18.2, hrsAgo(8));
-    insMeter.run(8, 'SUPPLY-TEMP', 'GAUGE', '°C', 17.8, 19.0, 21.0, hrsAgo(1));
+    const insMeterSql = 'INSERT INTO asset_meters (asset_id, meter_name, meter_type, unit, last_reading, warning_threshold, critical_threshold, last_read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
+    await tx.run(insMeterSql, [1, 'RUNHRS', 'CONTINUOUS', 'hrs', 14820, 15000, 16000, hrsAgo(2)]);
+    await tx.run(insMeterSql, [2, 'VIBRATION', 'GAUGE', 'mm/s', 6.4, 4.5, 7.1, hrsAgo(1)]);
+    await tx.run(insMeterSql, [4, 'TEMP_DISCH', 'GAUGE', '°C', 112, 120, 135, hrsAgo(3)]);
+    await tx.run(insMeterSql, [8, 'SUPPLY_TEMP', 'GAUGE', '°C', 17.8, 17.0, 20.0, hrsAgo(1)]);
 
-    db.prepare('INSERT INTO meter_readings (meter_id, reading_value, delta_value, inspector, note, recorded_at) VALUES (?, ?, ?, ?, ?, ?)').run(
-      2, 6.4, 2.3, 'Bilal Raza', 'DE bearing vibration rising — monitor closely', hrsAgo(2)
-    );
+    const insItemSql = 'INSERT INTO item_master (item_num, description, commodity_group, issue_unit, storeroom_location_id, bin_num, cur_bal, min_level, reorder_qty, unit_cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    await tx.run(insItemSql, ['ITM-BRG-6318', 'SKF 6318-2Z/C3 Deep Groove Ball Bearing', 'BEARINGS', 'EA', 7, 'B-04-02', 2, 4, 8, 485]);
+    await tx.run(insItemSql, ['ITM-SEAL-220', 'John Crane Type 2100 Mechanical Seal 65mm', 'SEALS', 'EA', 7, 'S-01-05', 3, 2, 4, 1240]);
+    await tx.run(insItemSql, ['ITM-FLT-HEP', 'AHU Bag Filter F7 (592x592x600mm)', 'FILTERS', 'EA', 7, 'F-03-01', 18, 8, 24, 65]);
+    await tx.run(insItemSql, ['ITM-OIL-626', 'Mobil SHC 626 Synthetic Gear Oil (20L)', 'LUBRICANTS', 'PAIL', 7, 'L-02-01', 3, 4, 6, 340]);
+    await tx.run(insItemSql, ['ITM-VLV-3IN', 'Fisher 3" High-Temp Steam Isolation Kit', 'VALVES', 'KIT', 7, 'V-01-03', 1, 2, 3, 890]);
 
-    // Inventory & BOM
-    const insItem = db.prepare('INSERT INTO item_master (item_num, description, commodity_group, issue_unit, storeroom_location_id, bin_num, cur_bal, min_level, reorder_qty, unit_cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    insItem.run('ITM-BRG-6318', 'SKF 6318-2Z/C3 Deep Groove Ball Bearing', 'BEARINGS', 'EA', 7, 'B-12-04', 3, 4, 6, 485);
-    insItem.run('ITM-SEAL-2100', 'John Crane Type 2100 Mechanical Seal 65mm', 'SEALS', 'EA', 7, 'S-04-02', 5, 2, 4, 1240);
-    insItem.run('ITM-FLT-AIR4', 'Atlas Copco Heavy-Duty Intake Filter Element', 'FILTERS', 'EA', 7, 'F-01-08', 14, 6, 12, 195);
-    insItem.run('ITM-OIL-VG46', 'Mobil SHC 626 Synthetic Bearing Oil (20L)', 'LUBRICANTS', 'PAIL', 7, 'L-02-01', 2, 4, 8, 340);
-    insItem.run('ITM-VLV-KIT8', 'Fisher 3" Control Valve Packing Rebuild Kit', 'VALVES', 'KIT', 7, 'V-08-03', 4, 2, 4, 890);
-    insItem.run('ITM-MERV-14', 'MERV-14 High-Capacity Bag Filter 24x24x12', 'FILTERS', 'EA', 7, 'F-04-01', 18, 10, 12, 110);
+    await tx.run('INSERT INTO asset_spare_parts (asset_id, item_id, qty_required, remarks) VALUES (?, ?, ?, ?)', [2, 1, 2, 'DE & NDE rotor bearings']);
+    await tx.run('INSERT INTO asset_spare_parts (asset_id, item_id, qty_required, remarks) VALUES (?, ?, ?, ?)', [3, 2, 1, 'Wet end shaft seal']);
+    await tx.run('INSERT INTO asset_spare_parts (asset_id, item_id, qty_required, remarks) VALUES (?, ?, ?, ?)', [4, 4, 2, 'Gearbox flush charge']);
 
-    db.prepare('INSERT INTO asset_spare_parts (asset_id, item_id, qty_required, remarks) VALUES (?, ?, ?, ?)').run(2, 1, 2, 'DE & NDE bearings');
-    db.prepare('INSERT INTO asset_spare_parts (asset_id, item_id, qty_required, remarks) VALUES (?, ?, ?, ?)').run(2, 4, 1, 'Bearing oil');
-    db.prepare('INSERT INTO asset_spare_parts (asset_id, item_id, qty_required, remarks) VALUES (?, ?, ?, ?)').run(3, 2, 1, 'Mechanical seal');
-    db.prepare('INSERT INTO asset_spare_parts (asset_id, item_id, qty_required, remarks) VALUES (?, ?, ?, ?)').run(6, 5, 1, 'Steam valve kit');
-
-    // Job Plans, PMs, Routes
-    const insJp = db.prepare('INSERT INTO job_plans (jp_num, description, work_type, est_duration_hrs, tasks_json, planned_labor_json, planned_materials_json) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    insJp.run('JP-MOTOR-BRG', 'HV Motor Bearing Inspection, Vibration & Lubrication', 'PM', 4.0,
+    const insJpSql = 'INSERT INTO job_plans (jp_num, description, work_type, est_duration_hrs, tasks_json, planned_labor_json, planned_materials_json) VALUES (?, ?, ?, ?, ?, ?, ?)';
+    await tx.run(insJpSql, [
+      'JP-MOTOR-BRG', 'HV Motor Bearing Replacement & Laser Alignment', 'CM', 4.5,
       JSON.stringify([
-        { seq: 10, description: 'Apply LOTO isolation on 4.16kV feeder breaker & verify zero energy', craft: 'ELEC', est_hrs: 0.5 },
-        { seq: 20, description: 'Inspect DE/NDE bearings, sample oil, and check shaft runout', craft: 'MECH', est_hrs: 2.0 },
-        { seq: 30, description: 'Restore breaker and log RMS vibration spectrum', craft: 'REL', est_hrs: 1.5 }
+        { seq: 10, description: 'Apply LOTO isolation & zero-energy verification on 4.16kV feeder', craft: 'ELEC', est_hrs: 0.5 },
+        { seq: 20, description: 'Decouple motor, extract worn SKF 6318 bearings & induction-heat new set', craft: 'MECH', est_hrs: 2.5 },
+        { seq: 30, description: 'Perform laser shaft alignment (< 0.05 mm offset) & record baseline vibration', craft: 'REL', est_hrs: 1.5 }
       ]),
-      JSON.stringify([{ craft: 'MECH', hrs: 2.0, rate: 85 }, { craft: 'ELEC', hrs: 0.5, rate: 95 }, { craft: 'REL', hrs: 1.5, rate: 110 }]),
+      JSON.stringify([{ craft: 'ELEC', hrs: 0.5, rate: 95 }, { craft: 'MECH', hrs: 2.5, rate: 85 }, { craft: 'REL', hrs: 1.5, rate: 105 }]),
       JSON.stringify([{ item_id: 1, qty: 2 }, { item_id: 4, qty: 1 }])
-    );
-    insJp.run('JP-CHILLER-TUBE', 'Centrifugal Chiller Condenser Eddy-Current & Tube Descale', 'PM', 6.0,
+    ]);
+    await tx.run(insJpSql, [
+      'JP-CHILLER-PM', 'Centrifugal Chiller 90-Day Tube & Oil Analysis PM', 'PM', 6.0,
       JSON.stringify([
-        { seq: 10, description: 'Isolate condenser water valves and drain end bells', craft: 'MECH', est_hrs: 1.5 },
-        { seq: 20, description: 'Rotary tube brush all condenser passes and flush debris', craft: 'MECH', est_hrs: 3.5 },
-        { seq: 30, description: 'Hydro-test end bells and verify approach temp < 1.8°C', craft: 'HVAC', est_hrs: 1.0 }
+        { seq: 10, description: 'Inspect condenser approach delta-T and perform rotary tube brushing', craft: 'HVAC', est_hrs: 4.0 },
+        { seq: 20, description: 'Draw compressor oil sample and inspect purge unit operation', craft: 'MECH', est_hrs: 2.0 }
       ]),
-      JSON.stringify([{ craft: 'MECH', hrs: 5.0, rate: 85 }, { craft: 'HVAC', hrs: 1.0, rate: 95 }]),
+      JSON.stringify([{ craft: 'HVAC', hrs: 4.0, rate: 90 }, { craft: 'MECH', hrs: 2.0, rate: 85 }]),
       JSON.stringify([])
-    );
-    insJp.run('JP-DAILY-ROUND', 'Daily Chiller & Substation Reliability Inspection Route', 'PM', 2.5,
-      JSON.stringify([
-        { seq: 10, description: 'Verify chiller approach temp and purge cycle', craft: 'REL', est_hrs: 1.0 },
-        { seq: 20, description: 'Record 900kW motor vibration & bearing temp', craft: 'REL', est_hrs: 0.75 },
-        { seq: 30, description: 'Inspect primary chilled water pump seal & suction pressure', craft: 'REL', est_hrs: 0.75 }
-      ]),
-      JSON.stringify([{ craft: 'REL', hrs: 2.5, rate: 110 }]),
-      JSON.stringify([])
-    );
+    ]);
 
-    const insPm = db.prepare('INSERT INTO pm_schedules (pm_num, description, asset_id, location_id, site_id, jp_id, frequency, freq_unit, meter_name, meter_interval, next_due_date, priority, lead_craft, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    insPm.run('PM-1001', '90-Day Chiller #1 Condenser Tube Cleaning', 1, 3, 'JUBAIL-01', 2, 90, 'DAYS', 'RUNHRS', 2000, daysAgo(3), 1, 'HVAC', 'ACTIVE');
-    insPm.run('PM-1002', 'Motor 900kW Bearing Vibration & Lube PM', 2, 3, 'JUBAIL-01', 1, 30, 'DAYS', 'VIBRATION', null, daysAhead(2), 1, 'MECH', 'ACTIVE');
-    insPm.run('PM-2001', 'Monthly Tier-3 CRAC Filter & Coil Inspection', 8, 10, 'RIYADH-HQ', 2, 30, 'DAYS', null, null, daysAhead(5), 2, 'HVAC', 'ACTIVE');
+    const insPmSql = 'INSERT INTO pm_schedules (pm_num, description, asset_id, location_id, site_id, jp_id, frequency, freq_unit, next_due_date, priority, lead_craft, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    await tx.run(insPmSql, ['PM-2001', '90-Day Chiller #1 Condenser & Oil PM', 1, 3, 'JUBAIL-01', 2, 90, 'DAYS', daysAgo(2), 2, 'HVAC', 'ACTIVE']);
+    await tx.run(insPmSql, ['PM-2002', '30-Day Riyadh CRAC Unit A Filter & Coil Check', 8, 10, 'RIYADH-HQ', 2, 30, 'DAYS', daysAhead(3), 2, 'HVAC', 'ACTIVE']);
 
-    const insRoute = db.prepare('INSERT INTO routes (route_num, description, site_id, jp_id, lead_craft, status) VALUES (?, ?, ?, ?, ?, ?)');
-    insRoute.run('RTE-CHW-DAILY', 'Chiller Bay #1 & Substation Daily Reliability Round', 'JUBAIL-01', 3, 'REL', 'ACTIVE');
-    insRoute.run('RTE-RYD-MEP', 'Riyadh Level 12 Critical IT & AHU Inspection Route', 'RIYADH-HQ', 3, 'HVAC', 'ACTIVE');
+    await tx.run('INSERT INTO routes (route_num, description, site_id, jp_id, lead_craft, status) VALUES (?, ?, ?, ?, ?, ?)', [
+      'RTE-JUB-MECH', 'Jubail Plant Daily Vibration & Thermography Patrol', 'JUBAIL-01', null, 'REL', 'ACTIVE'
+    ]);
+    const insStopSql = 'INSERT INTO route_stops (route_id, stop_seq, location_id, asset_id, description) VALUES (?, ?, ?, ?, ?)';
+    await tx.run(insStopSql, [1, 10, 3, 1, 'Check Chiller #1 evaporator/condenser approach temps']);
+    await tx.run(insStopSql, [1, 20, 3, 2, 'Measure 900kW Motor DE/NDE RMS velocity (< 4.5 mm/s)']);
+    await tx.run(insStopSql, [1, 30, 5, 5, 'IR scan 33kV Switchgear SWG-A rear cable terminations']);
+    await tx.run(insStopSql, [1, 40, 6, 4, 'Check Compressor K-201 interstage pressures & oil sightglass']);
 
-    const insStop = db.prepare('INSERT INTO route_stops (route_id, stop_seq, location_id, asset_id, description) VALUES (?, ?, ?, ?, ?)');
-    insStop.run(1, 10, 3, 1, 'Chiller Train #1 condenser approach & oil sump check');
-    insStop.run(1, 20, 3, 2, '900kW Compressor Motor DE/NDE vibration scan');
-    insStop.run(1, 30, 3, 3, 'Pump P-101A mechanical seal & discharge pressure check');
-    insStop.run(1, 40, 5, 4, 'Transformer TX-01 oil temperature & silica breather check');
-    insStop.run(2, 10, 10, 8, 'CRAC Unit A supply air & humidity setpoint audit');
-    insStop.run(2, 20, 11, 9, 'AHU-12 VFD frequency & filter differential pressure');
-
-    // Work Orders
-    const insWo = db.prepare(`
+    const insWoSql = `
       INSERT INTO work_orders (
         wo_num, description, long_description, work_type, status, priority, site_id,
         asset_id, location_id, jp_id, pm_id, lead_craft, assigned_tech, supervisor, reported_by, gl_account,
@@ -519,57 +650,100 @@ function seedDatabase(db) {
         act_labor_hrs, act_labor_cost, act_mat_cost, failure_class, problem_code, cause_code, remedy_code,
         loto_required, loto_verified, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insWo.run('WO-4001', '900kW Chiller Motor DE Bearing High Vibration (6.4 mm/s)', 'Execute LOTO and replace SKF 6318 bearings.', 'CM', 'INPRG', 1, 'JUBAIL-01', 2, 3, 1, null, 'MECH', 'Bilal Raza', 'Farhan Karim', 'Reliability Team', '6100-HVAC', daysAhead(0), daysAhead(1), 4.0, 382.5, 1310, 2.5, 212.5, 485, 'ROTATING', 'VIBRATION', 'BEARING-WEAR', 'REPLACE-BRG', 1, 1, hrsAgo(14));
-    insWo.run('WO-4002', 'Steam Boiler BLR-02 Main Isolation Valve Passing', 'Boiler 800HP taken to NOT READY due to 3" steam valve passing.', 'EM', 'WMATL', 1, 'JUBAIL-01', 6, 4, null, null, 'MECH', 'Tariq Mahmood', 'Farhan Karim', 'Shift Supervisor', '6100-STM', daysAhead(0), daysAhead(2), 5.0, 425, 890, 0, 0, 0, 'VALVES', 'PASSING', 'SEAT-EROSION', null, 1, 0, hrsAgo(28));
-    insWo.run('WO-4003', 'Chiller #1 Condenser Fouling Approach Temp > 3.5°C', 'Schedule rotary tube brushing.', 'PM', 'APPR', 2, 'JUBAIL-01', 1, 3, 2, 1, 'HVAC', 'Sami Al-Harbi', 'Farhan Karim', 'PM Batch Gen', '6100-HVAC', daysAhead(1), daysAhead(3), 6.0, 520, 0, 0, 0, 0, 'HVAC', 'HI-HEAD-P', null, null, 1, 0, hrsAgo(6));
-    insWo.run('WO-4004', 'Pump P-101A Mechanical Seal Weeping', 'Minor condensate drip at John Crane seal gland.', 'CM', 'WAPPR', 3, 'JUBAIL-01', 3, 3, null, null, 'MECH', 'Unassigned', 'Farhan Karim', 'Plant Operator', '6100-HVAC', daysAhead(2), daysAhead(4), 3.5, 297.5, 1240, 0, 0, 0, 'ROTATING', 'SEAL-LEAK', null, null, 1, 0, hrsAgo(4));
-    insWo.run('WO-4005', 'Switchgear SWG-A Busbar Torque & IR Check', 'Completed scheduled thermography inspection.', 'PM', 'COMP', 2, 'JUBAIL-01', 5, 5, null, null, 'ELEC', 'Sami Al-Harbi', 'Farhan Karim', 'PM Batch Gen', '6200-ELEC', daysAgo(3), daysAgo(2), 3.0, 285, 0, 3.0, 285, 0, 'ELECTRICAL', 'HOTSPOT', 'LOOSE-LUG', 'TORQUE-TERM', 1, 1, hrsAgo(110));
-    insWo.run('WO-4006', 'Riyadh Tier-3 CRAC Unit A Supply Temp Drift (17.8°C)', 'Inspect 3-way modulating actuator in Riyadh Level 12.', 'CM', 'APPR', 1, 'RIYADH-HQ', 8, 10, null, null, 'HVAC', 'Bilal Raza', 'Nadia Al-Harbi', 'BMS Alert', '6400-IT', daysAhead(1), daysAhead(2), 3.0, 285, 0, 0, 0, 0, 'HVAC', null, null, null, 0, 0, hrsAgo(3));
+    `;
+    await tx.run(insWoSql, ['WO-4001', '900kW Chiller Motor DE Bearing High Vibration (6.4 mm/s)', 'Execute LOTO and replace SKF 6318 bearings.', 'CM', 'INPRG', 1, 'JUBAIL-01', 2, 3, 1, null, 'MECH', 'Bilal Raza', 'Farhan Karim', 'Reliability Team', '6100-HVAC', daysAhead(0), daysAhead(1), 4.0, 382.5, 1310, 2.5, 212.5, 485, 'ROTATING', 'VIBRATION', 'BEARING-WEAR', 'REPLACE-BRG', 1, 1, hrsAgo(14)]);
+    await tx.run(insWoSql, ['WO-4002', 'Steam Boiler BLR-02 Main Isolation Valve Passing', 'Boiler 800HP taken to NOT READY due to 3" steam valve passing.', 'EM', 'WMATL', 1, 'JUBAIL-01', 6, 4, null, null, 'MECH', 'Tariq Mahmood', 'Farhan Karim', 'Shift Supervisor', '6100-STM', daysAhead(0), daysAhead(2), 5.0, 425, 890, 0, 0, 0, 'VALVES', 'PASSING', 'SEAT-EROSION', null, 1, 0, hrsAgo(28)]);
+    await tx.run(insWoSql, ['WO-4003', 'Chiller #1 Condenser Fouling Approach Temp > 3.5°C', 'Schedule rotary tube brushing.', 'PM', 'APPR', 2, 'JUBAIL-01', 1, 3, 2, 1, 'HVAC', 'Sami Al-Harbi', 'Farhan Karim', 'PM Batch Gen', '6100-HVAC', daysAhead(1), daysAhead(3), 6.0, 520, 0, 0, 0, 0, 'HVAC', 'HI-HEAD-P', null, null, 1, 0, hrsAgo(6)]);
+    await tx.run(insWoSql, ['WO-4004', 'Pump P-101A Mechanical Seal Weeping', 'Minor condensate drip at John Crane seal gland.', 'CM', 'WAPPR', 3, 'JUBAIL-01', 3, 3, null, null, 'MECH', 'Unassigned', 'Farhan Karim', 'Plant Operator', '6100-HVAC', daysAhead(2), daysAhead(4), 3.5, 297.5, 1240, 0, 0, 0, 'ROTATING', 'SEAL-LEAK', null, null, 1, 0, hrsAgo(4)]);
+    await tx.run(insWoSql, ['WO-4005', 'Switchgear SWG-A Busbar Torque & IR Check', 'Completed scheduled thermography inspection.', 'PM', 'COMP', 2, 'JUBAIL-01', 5, 5, null, null, 'ELEC', 'Sami Al-Harbi', 'Farhan Karim', 'PM Batch Gen', '6200-ELEC', daysAgo(3), daysAgo(2), 3.0, 285, 0, 3.0, 285, 0, 'ELECTRICAL', 'HOTSPOT', 'LOOSE-LUG', 'TORQUE-TERM', 1, 1, hrsAgo(110)]);
+    await tx.run(insWoSql, ['WO-4006', 'Riyadh Tier-3 CRAC Unit A Supply Temp Drift (17.8°C)', 'Inspect 3-way modulating actuator in Riyadh Level 12.', 'CM', 'APPR', 1, 'RIYADH-HQ', 8, 10, null, null, 'HVAC', 'Bilal Raza', 'Nadia Al-Harbi', 'BMS Alert', '6400-IT', daysAhead(1), daysAhead(2), 3.0, 285, 0, 0, 0, 0, 'HVAC', null, null, null, 0, 0, hrsAgo(3)]);
 
-    // Service Requests
-    const insSr = db.prepare(`
+    const insSrSql = `
       INSERT INTO service_requests (sr_num, description, long_description, status, priority, site_id, location_id, asset_id, reported_by, affected_person, sla_num, target_response, target_resolve, linked_wo_id, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    insSr.run('SR-7001', 'Executive Majlis AC blowing warm air before board meeting', 'Room temperature reached 26.5°C in RYD-12-EXEC.', 'NEW', 1, 'RIYADH-HQ', 9, 9, 'Sarah Jenkins', 'Executive Admin', 'SLA-CRIT-2H', hrsAhead(0.5), hrsAhead(2), null, hrsAgo(0.3));
-    insSr.run('SR-7002', 'Open Floor Row 4 lighting dimming module flickering', 'DALI zone B4 flickering in RYD-12-WORK.', 'QUEUED', 3, 'RIYADH-HQ', 12, null, 'Sarah Jenkins', 'Engineering Team', 'SLA-MED-24H', hrsAhead(3), hrsAhead(22), null, hrsAgo(2));
-    insSr.run('SR-7003', 'Vibration & abnormal hum near Chiller Bay #1 walkway', 'Operator reported audible vibration near AST-1001.', 'INPROG', 1, 'JUBAIL-01', 3, 2, 'Shift Operator', 'Plant Operations', 'SLA-CRIT-2H', hrsAgo(13), hrsAgo(11), 1, hrsAgo(14));
+    `;
+    await tx.run(insSrSql, ['SR-7001', 'Executive Majlis AC blowing warm air before board meeting', 'Room temperature reached 26.5°C in RYD-12-EXEC.', 'NEW', 1, 'RIYADH-HQ', 9, 9, 'Sarah Jenkins', 'Executive Admin', 'SLA-CRIT-2H', hrsAhead(0.4), hrsAhead(1.8), null, hrsAgo(0.3)]);
+    await tx.run(insSrSql, ['SR-7002', 'Open Floor Row 4 lighting dimming module flickering', 'DALI zone B4 flickering in RYD-12-WORK.', 'QUEUED', 3, 'RIYADH-HQ', 12, null, 'Sarah Jenkins', 'Engineering Team', 'SLA-MED-24H', hrsAhead(3), hrsAhead(22), null, hrsAgo(2)]);
+    await tx.run(insSrSql, ['SR-7003', 'Vibration & abnormal hum near Chiller Bay #1 walkway', 'Operator reported audible vibration near AST-1001.', 'INPROG', 1, 'JUBAIL-01', 3, 2, 'Shift Operator', 'Plant Operations', 'SLA-CRIT-2H', hrsAgo(13), hrsAgo(11), 1, hrsAgo(14)]);
 
-    const insTask = db.prepare('INSERT INTO wo_tasks (wo_id, task_seq, description, craft, est_hrs, status) VALUES (?, ?, ?, ?, ?, ?)');
-    insTask.run(1, 10, 'Apply LOTO isolation on 4.16kV feeder breaker', 'ELEC', 0.5, 'COMP');
-    insTask.run(1, 20, 'Replace DE/NDE SKF 6318-2Z/C3 bearings', 'MECH', 2.0, 'INPRG');
-    insTask.run(1, 30, 'Restore breaker and verify RMS vibration < 2.8 mm/s', 'REL', 1.5, 'WAPPR');
+    const insTaskSql = 'INSERT INTO wo_tasks (wo_id, task_seq, description, craft, est_hrs, status) VALUES (?, ?, ?, ?, ?, ?)';
+    await tx.run(insTaskSql, [1, 10, 'Apply LOTO isolation on 4.16kV feeder breaker', 'ELEC', 0.5, 'COMP']);
+    await tx.run(insTaskSql, [1, 20, 'Replace DE/NDE SKF 6318-2Z/C3 bearings', 'MECH', 2.0, 'INPRG']);
+    await tx.run(insTaskSql, [1, 30, 'Restore breaker and verify RMS vibration < 2.8 mm/s', 'REL', 1.5, 'WAPPR']);
 
-    db.prepare('INSERT INTO wo_labor_actuals (wo_id, craft, technician, regular_hrs, hourly_rate, line_cost, trans_date) VALUES (?, ?, ?, ?, ?, ?, ?)').run(1, 'MECH', 'Bilal Raza', 2.5, 85, 212.5, daysAgo(0));
-    db.prepare('INSERT INTO wo_material_actuals (wo_id, item_id, quantity, unit_cost, line_cost, trans_date) VALUES (?, ?, ?, ?, ?, ?)').run(1, 1, 1, 485, 485, daysAgo(0));
-    db.prepare('INSERT INTO wo_audit_logs (wo_id, actor, action, memo, created_at) VALUES (?, ?, ?, ?, ?)').run(1, 'Farhan Karim', 'APPR -> INPRG', 'LOTO verified on 4.16kV feeder.', hrsAgo(8));
-    db.prepare('INSERT INTO wo_audit_logs (wo_id, actor, action, memo, created_at) VALUES (?, ?, ?, ?, ?)').run(1, 'Bilal Raza', 'MATUSETRANS', 'Issued 1x ITM-BRG-6318 ($485) from STR-MAIN-01.', hrsAgo(3));
+    await tx.run('INSERT INTO wo_labor_actuals (wo_id, craft, technician, regular_hrs, hourly_rate, line_cost, trans_date) VALUES (?, ?, ?, ?, ?, ?, ?)', [1, 'MECH', 'Bilal Raza', 2.5, 85, 212.5, daysAgo(0)]);
+    await tx.run('INSERT INTO wo_material_actuals (wo_id, item_id, quantity, unit_cost, line_cost, trans_date) VALUES (?, ?, ?, ?, ?, ?)', [1, 1, 1, 485, 485, daysAgo(0)]);
+    await tx.run('INSERT INTO wo_audit_logs (wo_id, actor, action, memo, created_at) VALUES (?, ?, ?, ?, ?)', [1, 'Farhan Karim', 'APPR -> INPRG', 'LOTO verified on 4.16kV feeder.', hrsAgo(8)]);
+    await tx.run('INSERT INTO wo_audit_logs (wo_id, actor, action, memo, created_at) VALUES (?, ?, ?, ?, ?)', [1, 'Bilal Raza', 'MATUSETRANS', 'Issued 1x ITM-BRG-6318 ($485) from STR-MAIN-01.', hrsAgo(3)]);
 
-    const insPo = db.prepare('INSERT INTO purchase_orders (po_num, vendor_name, vendor_code, status, site_id, storeroom_id, order_date, required_date, total_cost, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    insPo.run('PO-9001', 'SKF Industrial Bearings Arabia', 'VND-SKF', 'APPR', 'JUBAIL-01', 7, daysAgo(2), daysAhead(3), 4270, 'Replenish low-stock 6318 bearings and Mobil SHC 626 oil');
-    insPo.run('PO-9002', 'Emerson Process Valves', 'VND-EMR', 'WAPPR', 'JUBAIL-01', 7, daysAgo(1), daysAhead(4), 1780, 'Emergency Fisher valve rebuild kits for Boiler BLR-02');
-    db.prepare('INSERT INTO po_lines (po_id, line_num, item_id, order_qty, received_qty, unit_cost, line_cost) VALUES (?, 1, ?, ?, 0, ?, ?)').run(1, 1, 6, 485, 2910);
-    db.prepare('INSERT INTO po_lines (po_id, line_num, item_id, order_qty, received_qty, unit_cost, line_cost) VALUES (?, 2, ?, ?, 0, ?, ?)').run(1, 4, 4, 340, 1360);
-    db.prepare('INSERT INTO po_lines (po_id, line_num, item_id, order_qty, received_qty, unit_cost, line_cost) VALUES (?, 1, ?, ?, 0, ?, ?)').run(2, 5, 2, 890, 1780);
+    const insPoSql = 'INSERT INTO purchase_orders (po_num, vendor_name, vendor_code, status, site_id, storeroom_id, order_date, required_date, total_cost, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    await tx.run(insPoSql, ['PO-9001', 'SKF Industrial Bearings Arabia', 'VND-SKF', 'APPR', 'JUBAIL-01', 7, daysAgo(2), daysAhead(3), 4270, 'Replenish low-stock 6318 bearings and Mobil SHC 626 oil']);
+    await tx.run(insPoSql, ['PO-9002', 'Emerson Process Valves', 'VND-EMR', 'WAPPR', 'JUBAIL-01', 7, daysAgo(1), daysAhead(4), 1780, 'Emergency Fisher valve rebuild kits for Boiler BLR-02']);
+    await tx.run('INSERT INTO po_lines (po_id, line_num, item_id, order_qty, received_qty, unit_cost, line_cost) VALUES (?, 1, ?, ?, 0, ?, ?)', [1, 1, 6, 485, 2910]);
+    await tx.run('INSERT INTO po_lines (po_id, line_num, item_id, order_qty, received_qty, unit_cost, line_cost) VALUES (?, 2, ?, ?, 0, ?, ?)', [1, 4, 4, 340, 1360]);
+    await tx.run('INSERT INTO po_lines (po_id, line_num, item_id, order_qty, received_qty, unit_cost, line_cost) VALUES (?, 1, ?, ?, 0, ?, ?)', [2, 5, 2, 890, 1780]);
+  });
+}
 
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
+async function ensureMigrations(db) {
+  if (db.dialect === 'postgres') {
+    await db.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'local';");
+    await db.exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS external_sub TEXT;');
+  } else {
+    const cols = (await db.all('PRAGMA table_info(users)')).map((c) => c.name);
+    if (!cols.includes('auth_provider')) {
+      await db.exec("ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'local';");
+    }
+    if (!cols.includes('external_sub')) {
+      await db.exec('ALTER TABLE users ADD COLUMN external_sub TEXT;');
+    }
+  }
+
+  const ssoCount = await db.get('SELECT COUNT(*) AS c FROM sso_configs');
+  if (Number(ssoCount?.c || 0) === 0) {
+    await db.run(
+      'INSERT INTO sso_configs (provider, display_name, issuer_url, tenant_id, client_id, client_secret, redirect_uri, default_maxgroup, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        'entra_id',
+        'Microsoft Entra ID (OIDC)',
+        process.env.OIDC_ISSUER || '',
+        process.env.ENTRA_TENANT_ID || '',
+        process.env.OIDC_CLIENT_ID || '',
+        process.env.OIDC_CLIENT_SECRET || '',
+        process.env.OIDC_REDIRECT_URI || '',
+        'REQUESTER',
+        process.env.OIDC_CLIENT_ID ? 1 : 0,
+        new Date().toISOString()
+      ]
+    );
   }
 }
 
-function createDatabase(dbPath = DEFAULT_DB_PATH) {
-  if (dbPath !== ':memory:') {
-    const dir = path.dirname(dbPath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+async function createDatabase(target = process.env.DATABASE_URL || DEFAULT_DB_PATH) {
+  const isPg = typeof target === 'string' && /^postgres(ql)?:\/\//i.test(target);
+  let db;
+  if (isPg) {
+    const { Pool } = require('pg');
+    const pool = new Pool({
+      connectionString: target,
+      ssl: process.env.PG_SSL === 'true' ? { rejectUnauthorized: false } : undefined
+    });
+    db = wrapPgPool(pool);
+  } else {
+    const dbPath = typeof target === 'string' ? target : DEFAULT_DB_PATH;
+    if (dbPath !== ':memory:') {
+      const dir = path.dirname(dbPath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    }
+    const raw = new DatabaseSync(dbPath);
+    if (dbPath !== ':memory:') raw.exec('PRAGMA journal_mode = WAL;');
+    db = wrapSqliteConnection(raw);
   }
-  const db = new DatabaseSync(dbPath);
-  if (dbPath !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
-  initSchema(db);
-  seedDatabase(db);
+
+  await db.exec(getSchemaDdl(db.dialect));
+  await ensureMigrations(db);
+  await seedDatabase(db);
   return db;
 }
 
-module.exports = { createDatabase };
+module.exports = { createDatabase, translateSqlToPostgres };

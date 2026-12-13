@@ -1,14 +1,49 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: farhan-eam-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: farhan_eam
+      POSTGRES_USER: farhan
+      POSTGRES_PASSWORD: "${PG_PASSWORD:-FarhanPg2026!}"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U farhan -d farhan_eam"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   farhan-eam:
     build: .
     container_name: farhan-eam-suite
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "${PORT:-3095}:3095"
     environment:
       PORT: "3095"
-      DB_PATH: "/app/data/farhan_eam_v3.db"
+      DATABASE_URL: "${DATABASE_URL:-postgresql://farhan:FarhanPg2026!@postgres:5432/farhan_eam}"
       SESSION_SECRET: "${SESSION_SECRET:-change-this-to-32-char-secret-in-prod}"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:-Farhan@2026}"
+      S3_BUCKET: "${S3_BUCKET:-}"
+      S3_REGION: "${S3_REGION:-us-east-1}"
+      S3_ENDPOINT: "${S3_ENDPOINT:-}"
+      S3_ACCESS_KEY_ID: "${S3_ACCESS_KEY_ID:-}"
+      S3_SECRET_ACCESS_KEY: "${S3_SECRET_ACCESS_KEY:-}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
+      WHATSAPP_TOKEN: "${WHATSAPP_TOKEN:-}"
+      WHATSAPP_PHONE_NUMBER_ID: "${WHATSAPP_PHONE_NUMBER_ID:-}"
+      ENTRA_TENANT_ID: "${ENTRA_TENANT_ID:-}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:-}"
+      OIDC_CLIENT_SECRET: "${OIDC_CLIENT_SECRET:-}"
     volumes:
       - ./data:/app/data
+
+volumes:
+  pg_data:

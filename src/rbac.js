@@ -32,6 +32,9 @@ const SECURITY_GROUPS = {
       manageLeases: true,
       viewReservations: true,
       manageReservations: true,
+      uploadAttachments: true,
+      manageAutomation: true,
+      manageSso: true,
       exportCsv: true
     }
   },
@@ -66,6 +69,9 @@ const SECURITY_GROUPS = {
       manageLeases: false,
       viewReservations: true,
       manageReservations: true,
+      uploadAttachments: true,
+      manageAutomation: true,
+      manageSso: false,
       exportCsv: true
     }
   },
@@ -100,6 +106,9 @@ const SECURITY_GROUPS = {
       manageLeases: false,
       viewReservations: false,
       manageReservations: false,
+      uploadAttachments: true,
+      manageAutomation: false,
+      manageSso: false,
       exportCsv: false
     }
   },
@@ -134,6 +143,9 @@ const SECURITY_GROUPS = {
       manageLeases: false,
       viewReservations: false,
       manageReservations: false,
+      uploadAttachments: true,
+      manageAutomation: false,
+      manageSso: false,
       exportCsv: true
     }
   },
@@ -168,6 +180,9 @@ const SECURITY_GROUPS = {
       manageLeases: false,
       viewReservations: true,
       manageReservations: true,
+      uploadAttachments: true,
+      manageAutomation: false,
+      manageSso: false,
       exportCsv: false
     }
   }

@@ -1,19 +1,14 @@
 # Farhan EAM Suite — Enterprise CAFM & Asset Management Platform
 
-Zero-dependency Node.js 24 + SQLite Enterprise Asset Management (EAM) and Computer-Aided Facility Management (CAFM) platform with a unified operations UI.
+Production-ready Node.js 24 + PostgreSQL/SQLite Enterprise Asset Management (EAM) and Computer-Aided Facility Management (CAFM) platform with a unified operations UI and offline-capable mobile PWA.
 
-## Core Capabilities
-- **Authentication & Company RBAC (`MAXGROUP`):** `scrypt` password hashing, HMAC-SHA256 `HttpOnly` session cookies (`fm_session`), and role-scoped enforcement (`MAXADMIN`, `PLANNER`, `TECHNICIAN`, `STOREROOM`, `REQUESTER`).
-- **Multi-Site Start Center & Reporting:** Live KPIs, SLA alerts, work queue, and one-click CSV exports (`/api/export/work-orders.csv`, `/api/export/assets.csv`).
-- **CAFM Workplace & Real Estate:**
-  - Interactive 2D SVG Spatial & Floor Plan viewer with live occupancy updates
-  - Room & Desk Reservations with automatic time-overlap conflict detection (`409`)
-  - Real Estate Leases & contract notice-window tracking
-  - No-login Public QR Service Request intake (`POST /api/public/qr-sr`) & SLA-driven SR -> WO conversion
-- **EAM Maintenance & Storeroom:**
-  - Asset Hierarchy & Condition-Based Maintenance (CBM) meter triggers
-  - Work Order Tracking with LOTO verification gate, tasks, labor (`LABTRANS`), material usage (`MATUSETRANS`), and Failure Class/Problem/Cause/Remedy reporting
-  - Preventive Maintenance (PM), Routes, Job Plans, Graphical Scheduler, and Inventory/PO Receiving
+## Enterprise Capabilities (`v1.1.0`)
+- **Dual Database Engine (PostgreSQL + SQLite):** Runs zero-config on SQLite locally or switches automatically to pooled **PostgreSQL** (`pg`) when `DATABASE_URL` is configured.
+- **S3 / Cloud Photo Attachments:** Pure AWS SigV4 upload/retrieval for AWS S3, Cloudflare R2, and MinIO (`S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`), with local disk fallback (`data/uploads`) and inline before/after galleries inside Work Orders and Assets.
+- **Background Cron, Email & WhatsApp SLA/PM Scheduler:** Automatically generates Work Orders for overdue Preventive Maintenance schedules, escalates SLA Warning / Breach Service Requests, and dispatches alerts via SMTP / Resend Email, Meta WhatsApp Cloud API, or Webhooks with a live Outbox audit table.
+- **Enterprise SSO (Microsoft Entra ID / OIDC PKCE):** OpenID Connect Authorization Code + PKCE (`S256`) + JWKS RSA ID-token verification with Just-In-Time (JIT) user provisioning and live Admin SSO configuration.
+- **Offline Mobile PWA:** Installable web manifest (`manifest.webmanifest`), Service Worker shell caching (`sw.js`), and IndexedDB offline mutation queue (`offline.js`) that queues field technician updates when signal drops and auto-syncs upon reconnect.
+- **Full CAFM & EAM Core:** Multi-site Start Center, interactive SVG Spatial floor plans, Room Reservations (with conflict detection), Real Estate Leases, QR public service requests, Asset Hierarchy, CBM Meters, Job Plans, Routes, Graphical Scheduler, LOTO safety gate, Purchasing/Inventory, and CSV exports.
 
 ## Seeded Company Accounts (Default password: `Farhan@2026` or `ADMIN_PASSWORD`)
 | Username | Security Group | Role |
@@ -24,9 +19,9 @@ Zero-dependency Node.js 24 + SQLite Enterprise Asset Management (EAM) and Comput
 | `storeroom` | `STOREROOM` | Materials & Purchasing |
 | `occupant` | `REQUESTER` | Occupant & Workplace Self-Service (`RIYADH-HQ`) |
 
-## Quick Start (Local)
+## Quick Start (Local SQLite)
 ```bash
-# Requires Node.js 24+
+npm install
 npm start
 # Runs at http://localhost:3095
 
@@ -34,15 +29,9 @@ npm start
 npm test
 ```
 
-## Company Deployment (Docker Compose)
-1. Copy environment template and set strong secrets:
-   ```bash
-   cp .env.example .env
-   ```
-2. Launch with persistent SQLite storage in `./data`:
-   ```bash
-   docker compose up -d --build
-   ```
-
-## Vercel Deployment
-`vercel.json` is preconfigured to serve `server.js` and `public/**`. Note that serverless environments use ephemeral `/tmp` storage unless backed by persistent volume/external DB.
+## Company Production Deployment (Docker Compose + PostgreSQL 16)
+```bash
+cp .env.example .env
+# Edit SESSION_SECRET, ADMIN_PASSWORD, and optional S3/SMTP/WhatsApp/Entra SSO variables
+docker compose up -d --build
+```

@@ -366,4 +366,14 @@ tbody tr.row-link:hover { background: var(--accent-soft); cursor: pointer; }
 .auth-form { display: flex; flex-direction: column; gap: 13px; }
 .demo-divider { text-align: center; margin: 18px 0 12px; font-size: 11.5px; color: var(--text-subtle); position: relative; }
 .demo-roles { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; }
+.sso-btn { width: 100%; height: 38px; margin-top: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font-weight: 600; }
+
+/* Photo Attachments & Outbox Badges */
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 14px; }
+.photo-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface-alt); }
+.photo-thumb { width: 100%; height: 130px; object-fit: cover; display: block; background: #0f172a; }
+.photo-meta { padding: 8px 10px; font-size: 11.5px; }
+.tag-sent { background: var(--green-soft); color: var(--green); }
+.tag-simulated { background: var(--accent-soft); color: var(--accent); }
+.tag-failed { background: var(--red-soft); color: var(--red); }
 
