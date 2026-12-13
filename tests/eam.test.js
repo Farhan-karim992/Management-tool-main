@@ -309,29 +309,29 @@ test('Enterprise Upgrades: PG SQL translator, S3/Local Photos, Cron Email/WhatsA
     assert.equal(offlineJs.status, 200);
     assert.ok(offlineJs.text.includes('FarhanOffline'));
 
-    // 6. Mid-size company test directory accounts (24+ employees across all 5 MAXGROUP roles & sites)
+    // 6. Mid-size maintenance company directory accounts (26+ employees across all 5 MAXGROUP roles & sites)
     const dir = await reqWithCookie(srv.baseUrl, '', '/api/auth/demo-accounts');
     assert.equal(dir.status, 200);
     assert.equal(dir.body.enabled, true);
-    assert.ok(dir.body.accounts.length >= 24);
+    assert.ok(dir.body.accounts.length >= 26);
 
-    const fmJubail = await loginAs(srv.baseUrl, 'fm.jubail');
-    assert.equal(fmJubail.status, 200);
-    assert.equal(fmJubail.body.actor.group, 'PLANNER');
-    assert.equal(fmJubail.body.actor.siteScope, 'JUBAIL-01');
+    const supvMech = await loginAs(srv.baseUrl, 'supv.mech');
+    assert.equal(supvMech.status, 200);
+    assert.equal(supvMech.body.actor.group, 'PLANNER');
+    assert.equal(supvMech.body.actor.siteScope, 'JUBAIL-01');
 
-    const techRyd = await loginAs(srv.baseUrl, 'tech.riyadh');
-    assert.equal(techRyd.status, 200);
-    assert.equal(techRyd.body.actor.group, 'TECHNICIAN');
-    assert.equal(techRyd.body.actor.siteScope, 'RIYADH-HQ');
+    const techCrac = await loginAs(srv.baseUrl, 'tech.crac');
+    assert.equal(techCrac.status, 200);
+    assert.equal(techCrac.body.actor.group, 'TECHNICIAN');
+    assert.equal(techCrac.body.actor.siteScope, 'RIYADH-HQ');
 
-    const buyer = await loginAs(srv.baseUrl, 'buyer.corp');
+    const buyer = await loginAs(srv.baseUrl, 'buyer.parts');
     assert.equal(buyer.status, 200);
     assert.equal(buyer.body.actor.group, 'STOREROOM');
 
-    const hr = await loginAs(srv.baseUrl, 'hr.coord');
-    assert.equal(hr.status, 200);
-    assert.equal(hr.body.actor.group, 'REQUESTER');
+    const safetyOff = await loginAs(srv.baseUrl, 'safety.off');
+    assert.equal(safetyOff.status, 200);
+    assert.equal(safetyOff.body.actor.group, 'REQUESTER');
   } finally {
     await srv.close();
   }

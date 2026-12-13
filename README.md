@@ -10,51 +10,53 @@ Production-ready Node.js 24 + PostgreSQL/SQLite Enterprise Asset Management (EAM
 - **Offline Mobile PWA:** Installable web manifest (`manifest.webmanifest`), Service Worker shell caching (`sw.js`), and IndexedDB offline mutation queue (`offline.js`) that queues field technician updates when signal drops and auto-syncs upon reconnect.
 - **Full CAFM & EAM Core:** Multi-site Start Center, interactive SVG Spatial floor plans, Room Reservations (with conflict detection), Real Estate Leases, QR public service requests, Asset Hierarchy, CBM Meters, Job Plans, Routes, Graphical Scheduler, LOTO safety gate, Purchasing/Inventory, and CSV exports.
 
-## Seeded Mid-Size Company Test Accounts (24 Employees · Default password: `Farhan@2026` or `ADMIN_PASSWORD`)
+## Mid-Size Maintenance Company Test Accounts (26 Employees · Default password: `Farhan@2026` or `ADMIN_PASSWORD`)
 
-### Executive & System Admin (`MAXADMIN`)
-| Username | Name | Role / Job Title | Site Scope |
+### Maintenance Leadership & Admins (`MAXADMIN`)
+| Username | Name | Role / Trade Title | Site Scope |
 |---|---|---|---|
 | `admin` | Farhan Karim | EAM & CAFM System Administrator | All Sites |
-| `vp.ops` | Khalid Al-Mansoor | VP of Operations & Facilities | All Sites |
-| `it.admin` | Reem Al-Saud | Enterprise IT & SSO Administrator | All Sites |
-| `hse.director` | Tariq Al-Zahrani | QHSE & Compliance Director | All Sites |
+| `ops.dir` | Khalid Al-Mansoor | Director of Maintenance Operations | All Sites |
+| `hse.mgr` | Tariq Al-Zahrani | HSE & LOTO Compliance Manager | All Sites |
+| `contract.dir` | Reem Al-Saud | O&M Contracts & SLA Director | All Sites |
 
-### Facility Managers & Reliability Planners (`PLANNER`)
-| Username | Name | Role / Job Title | Site Scope |
+### Maintenance Planners, Site Supervisors & Reliability Engineers (`PLANNER`)
+| Username | Name | Role / Trade Title | Site Scope |
 |---|---|---|---|
 | `planner` | Nadia Al-Harbi | Senior Maintenance & Space Planner | All Sites |
-| `fm.jubail` | Faisal Al-Ghamdi | Plant Facility Manager | `JUBAIL-01` |
-| `fm.riyadh` | Layla Al-Otaibi | Workplace & Space Manager | `RIYADH-HQ` |
-| `rel.eng` | Omar Hassan | Reliability & CBM Engineer | All Sites |
-| `proj.lead` | Youssef Nasser | Capital Projects & Turnaround Lead | `JUBAIL-01` |
+| `supv.mech` | Faisal Al-Ghamdi | Mechanical Maintenance Supervisor | `JUBAIL-01` |
+| `supv.mep` | Layla Al-Otaibi | HVAC & MEP Site Supervisor | `RIYADH-HQ` |
+| `rel.eng` | Omar Hassan | Reliability & Vibration Engineer | All Sites |
+| `turnaround` | Youssef Nasser | Shutdown & Preventive Maint. Lead | `JUBAIL-01` |
+| `qa.insp` | Majid Al-Enazi | QA/QC Maintenance Inspector | All Sites |
 
-### Field Technicians & MEP Specialists (`TECHNICIAN`)
-| Username | Name | Role / Job Title | Site Scope |
+### Field Maintenance Technicians & Trade Specialists (`TECHNICIAN`)
+| Username | Name | Role / Trade Title | Site Scope |
 |---|---|---|---|
 | `tech` | Bilal Raza | Lead Mechanical & Reliability Tech | `JUBAIL-01` |
-| `tech.hvac` | Sami Al-Harbi | Senior HVAC & Chiller Specialist | `JUBAIL-01` |
-| `tech.elec` | Ahmed Al-Qahtani | High-Voltage Electrical Tech | `JUBAIL-01` |
-| `tech.riyadh` | Hassan Al-Mutairi | Corporate MEP & CRAC Technician | `RIYADH-HQ` |
-| `tech.bms` | Kareem Darwish | BMS & Controls Instrument Tech | `RIYADH-HQ` |
-| `tech.plumb` | Mansoor Ali | Utilities & Piping Technician | `JUBAIL-01` |
+| `tech.hvac` | Sami Al-Harbi | Senior Chiller & HVAC Technician | `JUBAIL-01` |
+| `tech.elec` | Ahmed Al-Qahtani | MV/LV Electrical & Switchgear Tech | `JUBAIL-01` |
+| `tech.boiler` | Mansoor Ali | Boiler, Steam & Pipefitting Tech | `JUBAIL-01` |
+| `tech.weld` | Adel Al-Sharif | Fabrication & Mechanical Fitter | `JUBAIL-01` |
+| `tech.crac` | Hassan Al-Mutairi | Precision CRAC & Chilled Water Tech | `RIYADH-HQ` |
+| `tech.bms` | Kareem Darwish | BMS, Controls & Instrumentation Tech | `RIYADH-HQ` |
+| `tech.gen` | Waleed Al-Harthy | Standby Generator & UPS Technician | `RIYADH-HQ` |
 
-### Procurement, Materials & Warehouse (`STOREROOM`)
-| Username | Name | Role / Job Title | Site Scope |
+### MRO Storeroom, Tool Crib & Procurement (`STOREROOM`)
+| Username | Name | Role / Trade Title | Site Scope |
 |---|---|---|---|
 | `storeroom` | Tariq Mahmood | Materials & Procurement Lead | All Sites |
-| `buyer.corp` | Huda Al-Dosari | Spare Parts Procurement Officer | All Sites |
-| `clerk.jubail` | Ziad Al-Shammari | Jubail Warehouse Receiving Clerk | `JUBAIL-01` |
+| `buyer.parts` | Huda Al-Dosari | MRO Spare Parts Buyer | All Sites |
+| `clerk.tool` | Ziad Al-Shammari | Jubail Tool Crib & Material Clerk | `JUBAIL-01` |
 
-### Employees, Occupants & Office Coordinators (`REQUESTER`)
-| Username | Name | Role / Job Title | Site Scope |
+### Control Room Operators, Watch Leads & PTW Coordinators (`REQUESTER`)
+| Username | Name | Role / Trade Title | Site Scope |
 |---|---|---|---|
-| `occupant` | Sarah Jenkins | Building Occupant | `RIYADH-HQ` |
-| `hr.coord` | Amal Al-Farsi | HR & Workplace Coordinator | `RIYADH-HQ` |
-| `fin.lead` | Rania Khoury | Finance & Lease Operations Analyst | `RIYADH-HQ` |
-| `it.support` | Majid Al-Enazi | IT Helpdesk & Server Room Liaison | `RIYADH-HQ` |
-| `ops.shift` | Saad Al-Subaie | Plant Control Room Shift Operator | `JUBAIL-01` |
-| `reception` | Nora Al-Harthy | Front Desk & Visitor Concierge | `RIYADH-HQ` |
+| `occupant` | Sarah Jenkins | Client Site Liaison | `RIYADH-HQ` |
+| `ops.control` | Fahad Al-Dossary | Plant Control Room Operator | `JUBAIL-01` |
+| `shift.lead` | Nasser Al-Ajmi | Night Shift Maintenance Watch Lead | `JUBAIL-01` |
+| `client.ryd` | Rania Khoury | Client Facility Representative | `RIYADH-HQ` |
+| `safety.off` | Amal Al-Farsi | Site Permit-to-Work (PTW) Coordinator | `RIYADH-HQ` |
 
 ## Quick Start (Local SQLite)
 ```bash

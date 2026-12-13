@@ -527,7 +527,7 @@ async function seedDatabase(db) {
     await tx.run(insUserSql, ['planner', 'planner@farhan.corp', 'Nadia Al-Harbi', 'Senior Maintenance & Space Planner', 'PLANNER', null, passHash]);
     await tx.run(insUserSql, ['tech', 'tech@farhan.corp', 'Bilal Raza', 'Lead Mechanical & Reliability Tech', 'TECHNICIAN', 'JUBAIL-01', passHash]);
     await tx.run(insUserSql, ['storeroom', 'storeroom@farhan.corp', 'Tariq Mahmood', 'Materials & Procurement Lead', 'STOREROOM', null, passHash]);
-    await tx.run(insUserSql, ['occupant', 'occupant@farhan.corp', 'Sarah Jenkins', 'Building Occupant · RIYADH-HQ', 'REQUESTER', 'RIYADH-HQ', passHash]);
+    await tx.run(insUserSql, ['occupant', 'occupant@farhan.corp', 'Sarah Jenkins', 'Client Site Liaison · RIYADH-HQ', 'REQUESTER', 'RIYADH-HQ', passHash]);
 
     const insSiteSql = 'INSERT INTO sites (org_id, site_id, description, city, gl_prefix) VALUES (?, ?, ?, ?, ?)';
     await tx.run(insSiteSql, ['FARHAN-CORP', 'JUBAIL-01', 'Al-Jubail Industrial Utility & Process Complex', 'Jubail', '6100']);
@@ -546,7 +546,7 @@ async function seedDatabase(db) {
     await tx.run(insLocSql, ['STR-MAIN-01', 'Central Spare Parts Storeroom A', 1, 'STOREROOM', 'JUBAIL-01', 'OPERATING', 'Plant Map', '6100-INV', 850, 12, 6, 0, 620, 265, 240, 210]);
 
     await tx.run(insLocSql, ['SITE-RYD-01', 'Riyadh Corporate Campus Root', null, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-FAC', 9200, 180, 132, 0, 0, 0, 0, 0]);
-    await tx.run(insLocSql, ['RYD-12-EXEC', 'Executive Suite & Command Majlis', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-EXC', 420, 28, 19, 1, 40, 40, 270, 200]);
+    await tx.run(insLocSql, ['RYD-12-EXEC', 'Operations Boardroom & Command Suite', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-EXC', 420, 28, 19, 1, 40, 40, 270, 200]);
     await tx.run(insLocSql, ['RYD-12-DC', 'Tier-3 Server & CRAC Cooling Hall', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-IT', 310, 8, 3, 0, 330, 40, 260, 200]);
     await tx.run(insLocSql, ['RYD-12-MECH', 'North Mechanical AHU & Riser Room', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-MEP', 240, 6, 2, 0, 610, 40, 250, 200]);
     await tx.run(insLocSql, ['RYD-12-WORK', 'Engineering & Operations Open Floor', 8, 'OPERATING', 'RIYADH-HQ', 'OPERATING', 'Level 12', '6400-OPS', 1650, 96, 78, 1, 40, 265, 820, 210]);
@@ -589,7 +589,7 @@ async function seedDatabase(db) {
     await tx.run(insAssetSql, ['AST-1005', 'Package Water-Tube Steam Boiler BLR-02', null, 4, 'JUBAIL-01', 'BOILER', 'Cleaver-Brooks', 'CBEX-800', 'CLB-2021-5520', 'NOT READY', 1, 44, 'VALVES', '6100-STM', 310000, 11350, '2021-07-02', '{"Steam":"12 TPH"}']);
     await tx.run(insAssetSql, ['AST-2001', 'Riyadh Rooftop VRF Chiller Plant #1', null, 11, 'RIYADH-HQ', 'CHILLER', 'Carrier', '30XA-0352', 'CAR-2023-9901', 'OPERATING', 1, 91, 'HVAC', '6400-MEP', 185000, 1400, '2023-02-18', '{"Capacity":"350 TR"}']);
     await tx.run(insAssetSql, ['AST-2002', 'Tier-3 Data Hall Precision CRAC Unit A', null, 10, 'RIYADH-HQ', 'CRAC', 'Vertiv', 'Liebert DS 105', 'VRT-2023-4421', 'OPERATING', 1, 79, 'HVAC', '6400-IT', 76000, 3100, '2023-05-11', '{"Cooling":"105 kW"}']);
-    await tx.run(insAssetSql, ['AST-2003', 'Executive Majlis Dedicated FAHU-12', null, 9, 'RIYADH-HQ', 'AHU', 'York', 'YMA-400', 'YRK-2023-1022', 'OPERATING', 2, 74, 'HVAC', '6400-EXC', 42000, 900, '2023-03-04', '{"Airflow":"6500 CFM"}']);
+    await tx.run(insAssetSql, ['AST-2003', 'Operations Boardroom Dedicated FAHU-12', null, 9, 'RIYADH-HQ', 'AHU', 'York', 'YMA-400', 'YRK-2023-1022', 'OPERATING', 2, 74, 'HVAC', '6400-EXC', 42000, 900, '2023-03-04', '{"Airflow":"6500 CFM"}']);
 
     const insMeterSql = 'INSERT INTO asset_meters (asset_id, meter_name, meter_type, unit, last_reading, warning_threshold, critical_threshold, last_read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
     await tx.run(insMeterSql, [1, 'RUNHRS', 'CONTINUOUS', 'hrs', 14820, 15000, 16000, hrsAgo(2)]);
@@ -662,7 +662,7 @@ async function seedDatabase(db) {
       INSERT INTO service_requests (sr_num, description, long_description, status, priority, site_id, location_id, asset_id, reported_by, affected_person, sla_num, target_response, target_resolve, linked_wo_id, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
-    await tx.run(insSrSql, ['SR-7001', 'Executive Majlis AC blowing warm air before board meeting', 'Room temperature reached 26.5°C in RYD-12-EXEC.', 'NEW', 1, 'RIYADH-HQ', 9, 9, 'Sarah Jenkins', 'Executive Admin', 'SLA-CRIT-2H', hrsAhead(0.4), hrsAhead(1.8), null, hrsAgo(0.3)]);
+    await tx.run(insSrSql, ['SR-7001', 'Operations Boardroom AC blowing warm air before shift handover', 'Room temperature reached 26.5°C in RYD-12-EXEC.', 'NEW', 1, 'RIYADH-HQ', 9, 9, 'Sarah Jenkins', 'Shift Operations', 'SLA-CRIT-2H', hrsAhead(0.4), hrsAhead(1.8), null, hrsAgo(0.3)]);
     await tx.run(insSrSql, ['SR-7002', 'Open Floor Row 4 lighting dimming module flickering', 'DALI zone B4 flickering in RYD-12-WORK.', 'QUEUED', 3, 'RIYADH-HQ', 12, null, 'Sarah Jenkins', 'Engineering Team', 'SLA-MED-24H', hrsAhead(3), hrsAhead(22), null, hrsAgo(2)]);
     await tx.run(insSrSql, ['SR-7003', 'Vibration & abnormal hum near Chiller Bay #1 walkway', 'Operator reported audible vibration near AST-1001.', 'INPROG', 1, 'JUBAIL-01', 3, 2, 'Shift Operator', 'Plant Operations', 'SLA-CRIT-2H', hrsAgo(13), hrsAgo(11), 1, hrsAgo(14)]);
 
@@ -720,39 +720,56 @@ async function ensureMigrations(db) {
 }
 
 const MIDSIZE_COMPANY_USERS = [
-  // Executive & Enterprise System Admins (MAXADMIN)
-  ['vp.ops', 'vp.ops@farhan.corp', 'Khalid Al-Mansoor', 'VP of Operations & Facilities', 'MAXADMIN', null],
-  ['it.admin', 'it.admin@farhan.corp', 'Reem Al-Saud', 'Enterprise IT & SSO Administrator', 'MAXADMIN', null],
-  ['hse.director', 'hse.director@farhan.corp', 'Tariq Al-Zahrani', 'QHSE & Compliance Director', 'MAXADMIN', null],
+  // Maintenance Leadership & System Administrators (MAXADMIN)
+  ['ops.dir', 'ops.dir@farhan.corp', 'Khalid Al-Mansoor', 'Director of Maintenance Operations', 'MAXADMIN', null],
+  ['hse.mgr', 'hse.mgr@farhan.corp', 'Tariq Al-Zahrani', 'HSE & LOTO Compliance Manager', 'MAXADMIN', null],
+  ['contract.dir', 'contract.dir@farhan.corp', 'Reem Al-Saud', 'O&M Contracts & SLA Director', 'MAXADMIN', null],
 
-  // Facility Managers & Reliability Planners (PLANNER)
-  ['fm.jubail', 'fm.jubail@farhan.corp', 'Faisal Al-Ghamdi', 'Plant Facility Manager · JUBAIL-01', 'PLANNER', 'JUBAIL-01'],
-  ['fm.riyadh', 'fm.riyadh@farhan.corp', 'Layla Al-Otaibi', 'Workplace & Space Manager · RIYADH-HQ', 'PLANNER', 'RIYADH-HQ'],
-  ['rel.eng', 'rel.eng@farhan.corp', 'Omar Hassan', 'Reliability & CBM Engineer', 'PLANNER', null],
-  ['proj.lead', 'proj.lead@farhan.corp', 'Youssef Nasser', 'Capital Projects & Turnaround Lead', 'PLANNER', 'JUBAIL-01'],
+  // Maintenance Planners, Site Supervisors & Reliability Engineers (PLANNER)
+  ['supv.mech', 'supv.mech@farhan.corp', 'Faisal Al-Ghamdi', 'Mechanical Maintenance Supervisor · JUBAIL-01', 'PLANNER', 'JUBAIL-01'],
+  ['supv.mep', 'supv.mep@farhan.corp', 'Layla Al-Otaibi', 'HVAC & MEP Site Supervisor · RIYADH-HQ', 'PLANNER', 'RIYADH-HQ'],
+  ['rel.eng', 'rel.eng@farhan.corp', 'Omar Hassan', 'Reliability & Vibration Engineer', 'PLANNER', null],
+  ['turnaround', 'turnaround@farhan.corp', 'Youssef Nasser', 'Shutdown & Preventive Maint. Lead', 'PLANNER', 'JUBAIL-01'],
+  ['qa.insp', 'qa.insp@farhan.corp', 'Majid Al-Enazi', 'QA/QC Maintenance Inspector', 'PLANNER', null],
 
-  // Field Technicians & MEP Specialists (TECHNICIAN)
-  ['tech.hvac', 'tech.hvac@farhan.corp', 'Sami Al-Harbi', 'Senior HVAC & Chiller Specialist', 'TECHNICIAN', 'JUBAIL-01'],
-  ['tech.elec', 'tech.elec@farhan.corp', 'Ahmed Al-Qahtani', 'High-Voltage Electrical Tech', 'TECHNICIAN', 'JUBAIL-01'],
-  ['tech.riyadh', 'tech.riyadh@farhan.corp', 'Hassan Al-Mutairi', 'Corporate MEP & CRAC Technician', 'TECHNICIAN', 'RIYADH-HQ'],
-  ['tech.bms', 'tech.bms@farhan.corp', 'Kareem Darwish', 'BMS & Controls Instrument Tech', 'TECHNICIAN', 'RIYADH-HQ'],
-  ['tech.plumb', 'tech.plumb@farhan.corp', 'Mansoor Ali', 'Utilities & Piping Technician', 'TECHNICIAN', 'JUBAIL-01'],
+  // Field Maintenance Technicians & Trade Specialists (TECHNICIAN)
+  ['tech.hvac', 'tech.hvac@farhan.corp', 'Sami Al-Harbi', 'Senior Chiller & HVAC Technician', 'TECHNICIAN', 'JUBAIL-01'],
+  ['tech.elec', 'tech.elec@farhan.corp', 'Ahmed Al-Qahtani', 'MV/LV Electrical & Switchgear Tech', 'TECHNICIAN', 'JUBAIL-01'],
+  ['tech.boiler', 'tech.boiler@farhan.corp', 'Mansoor Ali', 'Boiler, Steam & Pipefitting Tech', 'TECHNICIAN', 'JUBAIL-01'],
+  ['tech.weld', 'tech.weld@farhan.corp', 'Adel Al-Sharif', 'Fabrication & Mechanical Fitter', 'TECHNICIAN', 'JUBAIL-01'],
+  ['tech.crac', 'tech.crac@farhan.corp', 'Hassan Al-Mutairi', 'Precision CRAC & Chilled Water Tech', 'TECHNICIAN', 'RIYADH-HQ'],
+  ['tech.bms', 'tech.bms@farhan.corp', 'Kareem Darwish', 'BMS, Controls & Instrumentation Tech', 'TECHNICIAN', 'RIYADH-HQ'],
+  ['tech.gen', 'tech.gen@farhan.corp', 'Waleed Al-Harthy', 'Standby Generator & UPS Technician', 'TECHNICIAN', 'RIYADH-HQ'],
 
-  // Procurement, Materials & Warehouse Clerks (STOREROOM)
-  ['buyer.corp', 'buyer.corp@farhan.corp', 'Huda Al-Dosari', 'Spare Parts Procurement Officer', 'STOREROOM', null],
-  ['clerk.jubail', 'clerk.jubail@farhan.corp', 'Ziad Al-Shammari', 'Jubail Warehouse Receiving Clerk', 'STOREROOM', 'JUBAIL-01'],
+  // MRO Spare Parts Storeroom, Tool Crib & Procurement (STOREROOM)
+  ['buyer.parts', 'buyer.parts@farhan.corp', 'Huda Al-Dosari', 'MRO Spare Parts Buyer', 'STOREROOM', null],
+  ['clerk.tool', 'clerk.tool@farhan.corp', 'Ziad Al-Shammari', 'Jubail Tool Crib & Material Clerk', 'STOREROOM', 'JUBAIL-01'],
 
-  // Employees, Occupants & Department Coordinators (REQUESTER)
-  ['hr.coord', 'hr.coord@farhan.corp', 'Amal Al-Farsi', 'HR & Workplace Coordinator', 'REQUESTER', 'RIYADH-HQ'],
-  ['fin.lead', 'fin.lead@farhan.corp', 'Rania Khoury', 'Finance & Lease Operations Analyst', 'REQUESTER', 'RIYADH-HQ'],
-  ['it.support', 'it.support@farhan.corp', 'Majid Al-Enazi', 'IT Helpdesk & Server Room Liaison', 'REQUESTER', 'RIYADH-HQ'],
-  ['ops.shift', 'ops.shift@farhan.corp', 'Saad Al-Subaie', 'Plant Control Room Shift Operator', 'REQUESTER', 'JUBAIL-01'],
-  ['reception', 'reception@farhan.corp', 'Nora Al-Harthy', 'Front Desk & Visitor Concierge', 'REQUESTER', 'RIYADH-HQ']
+  // Control Room Operators, Watch Leads & PTW Coordinators (REQUESTER)
+  ['ops.control', 'ops.control@farhan.corp', 'Fahad Al-Dossary', 'Plant Control Room Operator', 'REQUESTER', 'JUBAIL-01'],
+  ['shift.lead', 'shift.lead@farhan.corp', 'Nasser Al-Ajmi', 'Night Shift Maintenance Watch Lead', 'REQUESTER', 'JUBAIL-01'],
+  ['client.ryd', 'client.ryd@farhan.corp', 'Rania Khoury', 'Client Facility Representative · RIYADH-HQ', 'REQUESTER', 'RIYADH-HQ'],
+  ['safety.off', 'safety.off@farhan.corp', 'Amal Al-Farsi', 'Site Permit-to-Work (PTW) Coordinator', 'REQUESTER', 'RIYADH-HQ']
+];
+
+const OBSOLETE_DEMO_USERNAMES = [
+  'vp.ops', 'it.admin', 'hse.director', 'fm.jubail', 'fm.riyadh', 'proj.lead',
+  'tech.riyadh', 'tech.plumb', 'buyer.corp', 'clerk.jubail',
+  'hr.coord', 'fin.lead', 'it.support', 'ops.shift', 'reception'
 ];
 
 async function ensureCompanyDirectory(db) {
   const defaultPass = process.env.ADMIN_PASSWORD || 'Farhan@2026';
   const passHash = hashPassword(defaultPass);
+
+  // Clean up any legacy office/hospitality demo usernames from prior local seeds
+  for (const oldUser of OBSOLETE_DEMO_USERNAMES) {
+    await db.run('DELETE FROM users WHERE LOWER(username) = ?', [oldUser]);
+  }
+  await db.run("UPDATE users SET job_title = 'Client Site Liaison · RIYADH-HQ' WHERE username = 'occupant'");
+  await db.run("UPDATE locations SET description = 'Operations Boardroom & Command Suite' WHERE location_code = 'RYD-12-EXEC'");
+  await db.run("UPDATE assets SET description = 'Operations Boardroom Dedicated FAHU-12' WHERE asset_num = 'AST-2003'");
+
   const existing = new Set((await db.all('SELECT LOWER(username) AS u FROM users')).map((r) => r.u));
   const missing = MIDSIZE_COMPANY_USERS.filter(([u]) => !existing.has(u));
   if (!missing.length) return;

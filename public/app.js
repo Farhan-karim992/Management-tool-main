@@ -180,7 +180,7 @@
       }
       if (cnt) cnt.textContent = String(data.accounts.length);
       sel.innerHTML = data.accounts.map((u) =>
-        `<option value="${esc(u.username)}">[${esc(u.maxgroup)} · ${esc(u.site_scope || 'ALL')}] ${esc(u.full_name)} (${esc(u.username)})</option>`
+        `<option value="${esc(u.username)}">[${esc(u.maxgroup)} · ${esc(u.site_scope || 'ALL')}] ${esc(u.full_name)} — ${esc(u.job_title)} (${esc(u.username)})</option>`
       ).join('');
       wrap.classList.remove('hidden');
     } catch {
