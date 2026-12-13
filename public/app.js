@@ -167,11 +167,33 @@
     }
   }
 
+  async function refreshDemoDirectory() {
+    const wrap = document.getElementById('demo-dir-wrap');
+    const sel = document.getElementById('demo-account-select');
+    const cnt = document.getElementById('demo-account-count');
+    if (!wrap || !sel) return;
+    try {
+      const data = await fetch('/api/auth/demo-accounts').then((r) => r.json());
+      if (!data.enabled || !data.accounts?.length) {
+        wrap.classList.add('hidden');
+        return;
+      }
+      if (cnt) cnt.textContent = String(data.accounts.length);
+      sel.innerHTML = data.accounts.map((u) =>
+        `<option value="${esc(u.username)}">[${esc(u.maxgroup)} · ${esc(u.site_scope || 'ALL')}] ${esc(u.full_name)} (${esc(u.username)})</option>`
+      ).join('');
+      wrap.classList.remove('hidden');
+    } catch {
+      wrap.classList.add('hidden');
+    }
+  }
+
   async function bootstrapSession() {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
     refreshSsoButton();
+    refreshDemoDirectory();
     try {
       const sess = await fetch('/api/auth/session').then((r) => r.json());
       if (!sess.authenticated) {
@@ -968,6 +990,13 @@
       doLogin(fd.get('username'), fd.get('password'));
     });
     document.querySelectorAll('[data-demo-login]').forEach((b) => b.addEventListener('click', () => doLogin(b.dataset.demoLogin, 'Farhan@2026')));
+    document.getElementById('demo-account-select')?.addEventListener('change', (e) => {
+      document.getElementById('login-user').value = e.target.value;
+    });
+    document.getElementById('demo-dir-go')?.addEventListener('click', () => {
+      const sel = document.getElementById('demo-account-select');
+      if (sel?.value) doLogin(sel.value, 'Farhan@2026');
+    });
     document.getElementById('logout-btn').addEventListener('click', async () => {
       await fetch('/api/auth/logout', { method: 'POST' });
       showAuthScreen();

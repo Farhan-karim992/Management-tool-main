@@ -277,6 +277,18 @@ function createRequestHandler(db) {
         return;
       }
 
+      if (method === 'GET' && pathname === '/api/auth/demo-accounts') {
+        if (process.env.ENABLE_DEMO_DIRECTORY === 'false') {
+          sendJson(res, 200, { enabled: false, accounts: [] });
+          return;
+        }
+        const accounts = await db.all(
+          'SELECT username, email, full_name, job_title, maxgroup, site_scope FROM users WHERE active = 1 ORDER BY maxgroup ASC, id ASC'
+        );
+        sendJson(res, 200, { enabled: true, accounts });
+        return;
+      }
+
       if (method === 'GET' && pathname === '/api/auth/sso/status') {
         const cfg = await db.get("SELECT provider, display_name, enabled, issuer_url, tenant_id, client_id FROM sso_configs WHERE provider = 'entra_id'");
         sendJson(res, 200, {

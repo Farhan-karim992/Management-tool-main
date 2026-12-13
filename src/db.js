@@ -719,6 +719,55 @@ async function ensureMigrations(db) {
   }
 }
 
+const MIDSIZE_COMPANY_USERS = [
+  // Executive & Enterprise System Admins (MAXADMIN)
+  ['vp.ops', 'vp.ops@farhan.corp', 'Khalid Al-Mansoor', 'VP of Operations & Facilities', 'MAXADMIN', null],
+  ['it.admin', 'it.admin@farhan.corp', 'Reem Al-Saud', 'Enterprise IT & SSO Administrator', 'MAXADMIN', null],
+  ['hse.director', 'hse.director@farhan.corp', 'Tariq Al-Zahrani', 'QHSE & Compliance Director', 'MAXADMIN', null],
+
+  // Facility Managers & Reliability Planners (PLANNER)
+  ['fm.jubail', 'fm.jubail@farhan.corp', 'Faisal Al-Ghamdi', 'Plant Facility Manager · JUBAIL-01', 'PLANNER', 'JUBAIL-01'],
+  ['fm.riyadh', 'fm.riyadh@farhan.corp', 'Layla Al-Otaibi', 'Workplace & Space Manager · RIYADH-HQ', 'PLANNER', 'RIYADH-HQ'],
+  ['rel.eng', 'rel.eng@farhan.corp', 'Omar Hassan', 'Reliability & CBM Engineer', 'PLANNER', null],
+  ['proj.lead', 'proj.lead@farhan.corp', 'Youssef Nasser', 'Capital Projects & Turnaround Lead', 'PLANNER', 'JUBAIL-01'],
+
+  // Field Technicians & MEP Specialists (TECHNICIAN)
+  ['tech.hvac', 'tech.hvac@farhan.corp', 'Sami Al-Harbi', 'Senior HVAC & Chiller Specialist', 'TECHNICIAN', 'JUBAIL-01'],
+  ['tech.elec', 'tech.elec@farhan.corp', 'Ahmed Al-Qahtani', 'High-Voltage Electrical Tech', 'TECHNICIAN', 'JUBAIL-01'],
+  ['tech.riyadh', 'tech.riyadh@farhan.corp', 'Hassan Al-Mutairi', 'Corporate MEP & CRAC Technician', 'TECHNICIAN', 'RIYADH-HQ'],
+  ['tech.bms', 'tech.bms@farhan.corp', 'Kareem Darwish', 'BMS & Controls Instrument Tech', 'TECHNICIAN', 'RIYADH-HQ'],
+  ['tech.plumb', 'tech.plumb@farhan.corp', 'Mansoor Ali', 'Utilities & Piping Technician', 'TECHNICIAN', 'JUBAIL-01'],
+
+  // Procurement, Materials & Warehouse Clerks (STOREROOM)
+  ['buyer.corp', 'buyer.corp@farhan.corp', 'Huda Al-Dosari', 'Spare Parts Procurement Officer', 'STOREROOM', null],
+  ['clerk.jubail', 'clerk.jubail@farhan.corp', 'Ziad Al-Shammari', 'Jubail Warehouse Receiving Clerk', 'STOREROOM', 'JUBAIL-01'],
+
+  // Employees, Occupants & Department Coordinators (REQUESTER)
+  ['hr.coord', 'hr.coord@farhan.corp', 'Amal Al-Farsi', 'HR & Workplace Coordinator', 'REQUESTER', 'RIYADH-HQ'],
+  ['fin.lead', 'fin.lead@farhan.corp', 'Rania Khoury', 'Finance & Lease Operations Analyst', 'REQUESTER', 'RIYADH-HQ'],
+  ['it.support', 'it.support@farhan.corp', 'Majid Al-Enazi', 'IT Helpdesk & Server Room Liaison', 'REQUESTER', 'RIYADH-HQ'],
+  ['ops.shift', 'ops.shift@farhan.corp', 'Saad Al-Subaie', 'Plant Control Room Shift Operator', 'REQUESTER', 'JUBAIL-01'],
+  ['reception', 'reception@farhan.corp', 'Nora Al-Harthy', 'Front Desk & Visitor Concierge', 'REQUESTER', 'RIYADH-HQ']
+];
+
+async function ensureCompanyDirectory(db) {
+  const defaultPass = process.env.ADMIN_PASSWORD || 'Farhan@2026';
+  const passHash = hashPassword(defaultPass);
+  const existing = new Set((await db.all('SELECT LOWER(username) AS u FROM users')).map((r) => r.u));
+  const missing = MIDSIZE_COMPANY_USERS.filter(([u]) => !existing.has(u));
+  if (!missing.length) return;
+
+  await db.transaction(async (tx) => {
+    const sql = `
+      INSERT INTO users (username, email, full_name, job_title, maxgroup, site_scope, password_hash, active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+    `;
+    for (const [username, email, fullName, jobTitle, maxgroup, siteScope] of missing) {
+      await tx.run(sql, [username, email, fullName, jobTitle, maxgroup, siteScope, passHash]);
+    }
+  });
+}
+
 async function createDatabase(target = process.env.DATABASE_URL || DEFAULT_DB_PATH) {
   const isPg = typeof target === 'string' && /^postgres(ql)?:\/\//i.test(target);
   let db;
@@ -743,6 +792,7 @@ async function createDatabase(target = process.env.DATABASE_URL || DEFAULT_DB_PA
   await db.exec(getSchemaDdl(db.dialect));
   await ensureMigrations(db);
   await seedDatabase(db);
+  await ensureCompanyDirectory(db);
   return db;
 }
 
