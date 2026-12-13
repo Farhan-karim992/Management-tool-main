@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Farhan Maximo Suite — Enterprise CAFM &amp; EAM</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth Gate (Shown until signed in) -->
+  <div id="auth-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-badge">FM</div>
+        <div>
+          <h1 style="margin:0;font-size:20px;">Farhan Maximo Suite</h1>
+          <div class="sub">Enterprise CAFM &amp; Asset Management · FARHAN-CORP</div>
+        </div>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <div class="field">
+          <label for="login-user">Username or Corporate Email</label>
+          <input id="login-user" class="input" name="username" required value="admin" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="login-pass">Password</label>
+          <input id="login-pass" type="password" class="input" name="password" required value="Maximo@2026" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;height:38px;">Sign In to Workspace</button>
+      </form>
+
+      <div class="demo-divider"><span>Or 1-Click Company Role Sign-In (Demo: Maximo@2026)</span></div>
+      <div class="demo-roles">
+        <button type="button" class="btn btn-sm btn-secondary" data-demo-login="admin">MAXADMIN (Farhan)</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-demo-login="planner">PLANNER (Nadia)</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-demo-login="tech">TECHNICIAN (Bilal)</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-demo-login="storeroom">STOREROOM (Tariq)</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-demo-login="occupant">REQUESTER (Sarah)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authenticated App Shell -->
+  <div id="app-shell" class="hidden">
+    <header class="top-shell">
+      <div class="top-left">
+        <button class="top-icon-btn mobile-nav-btn" id="mobile-nav-btn" aria-label="Toggle Menu">&#9776;</button>
+        <div class="brand-wrap">
+          <div class="brand-badge" aria-hidden="true">FM</div>
+          <div>
+            <div class="brand-title">Farhan Maximo <span class="brand-pill">ENTERPRISE</span></div>
+            <div class="brand-sub">ORG: FARHAN-CORP · Unified CAFM + EAM</div>
+          </div>
+        </div>
+        <select id="site-selector" class="site-select" aria-label="Site filter"></select>
+      </div>
+
+      <div class="top-right">
+        <div class="search-pill">
+          <input type="search" id="global-search" aria-label="Global search" placeholder="Search assets, WOs, SRs, leases..." />
+          <kbd class="kbd">/</kbd>
+        </div>
+        <button class="top-icon-btn" id="theme-toggle" title="Toggle Dark/Light Theme" aria-label="Toggle Dark/Light Theme">&#9680;</button>
+        <button class="btn btn-ghost-light btn-sm" id="new-sr-btn">+ Service Request</button>
+        <button class="btn btn-primary btn-sm" id="new-wo-btn">+ Work Order</button>
+        <button class="btn btn-ghost-light btn-sm" id="logout-btn">Sign Out</button>
+      </div>
+    </header>
+
+    <div class="app-layout">
+      <aside class="side-nav" id="nav-rail">
+        <div class="nav-scroll">
+          <div class="nav-group">EXECUTIVE &amp; CAFM</div>
+          <button class="nav-link active" data-app="start-center"><span class="nav-ico" data-icon="grid"></span><span class="nav-txt">Start Center</span></button>
+          <button class="nav-link" data-app="service-requests"><span class="nav-ico" data-icon="inbox"></span><span class="nav-txt">Service Requests (SR)</span><span class="pill-count warn" id="nav-sr-count">0</span></button>
+          <button class="nav-link" data-app="spatial"><span class="nav-ico" data-icon="map"></span><span class="nav-txt">Spatial &amp; Floor Plans</span></button>
+          <button class="nav-link" data-app="reservations"><span class="nav-ico" data-icon="calendar"></span><span class="nav-txt">Room Reservations</span></button>
+          <button class="nav-link" data-app="leases"><span class="nav-ico" data-icon="clipboard"></span><span class="nav-txt">Real Estate Leases</span></button>
+
+          <div class="nav-group">WORK &amp; SCHEDULING</div>
+          <button class="nav-link" data-app="work-orders"><span class="nav-ico" data-icon="wrench"></span><span class="nav-txt">Work Order Tracking</span><span class="pill-count" id="nav-wo-count">0</span></button>
+          <button class="nav-link" data-app="scheduler"><span class="nav-ico" data-icon="calendar"></span><span class="nav-txt">Graphical Scheduler</span></button>
+          <button class="nav-link" data-app="pm"><span class="nav-ico" data-icon="clock"></span><span class="nav-txt">Preventive Maint.</span></button>
+          <button class="nav-link" data-app="routes"><span class="nav-ico" data-icon="route"></span><span class="nav-txt">Inspection Routes</span></button>
+          <button class="nav-link" data-app="job-plans"><span class="nav-ico" data-icon="clipboard"></span><span class="nav-txt">Job Plans</span></button>
+
+          <div class="nav-group">ASSETS &amp; RELIABILITY</div>
+          <button class="nav-link" data-app="assets"><span class="nav-ico" data-icon="cpu"></span><span class="nav-txt">Assets Master</span></button>
+          <button class="nav-link" data-app="locations"><span class="nav-ico" data-icon="layers"></span><span class="nav-txt">Locations Hierarchy</span></button>
+          <button class="nav-link" data-app="meters"><span class="nav-ico" data-icon="activity"></span><span class="nav-txt">Meters &amp; CBM Health</span></button>
+          <button class="nav-link" data-app="failure-codes"><span class="nav-ico" data-icon="alert"></span><span class="nav-txt">Failure Codes</span></button>
+
+          <div class="nav-group">SUPPLY &amp; ADMIN</div>
+          <button class="nav-link" data-app="inventory"><span class="nav-ico" data-icon="box"></span><span class="nav-txt">Storeroom / Items</span><span class="pill-count warn" id="nav-low-count">0</span></button>
+          <button class="nav-link" data-app="purchase-orders"><span class="nav-ico" data-icon="cart"></span><span class="nav-txt">Purchase Orders</span></button>
+          <button class="nav-link" data-app="admin"><span class="nav-ico" data-icon="shield"></span><span class="nav-txt">Company &amp; Users</span></button>
+        </div>
+
+        <div class="nav-footer">
+          <div class="actor-card">
+            <div class="actor-avatar" id="actor-avatar">FK</div>
+            <div class="actor-meta">
+              <div class="actor-name" id="actor-name">Farhan Karim</div>
+              <div class="actor-title" id="actor-title">MAXADMIN</div>
+            </div>
+            <button class="perm-btn" id="perm-modal-btn" title="View Permissions" aria-label="View Permissions">?</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="workspace-col">
+        <div class="security-strip" id="security-strip">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span class="tag tag-appr" id="strip-group">MAXADMIN</span>
+          <span id="strip-summary">Authenticated Enterprise Session</span>
+        </div>
+        <main class="main-canvas" id="main-canvas"></main>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-title">Record</h2>
+        <button class="icon-close" id="modal-close" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

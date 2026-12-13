@@ -1,0 +1,14 @@
+services:
+  farhan-maximo:
+    build: .
+    container_name: farhan-maximo-suite
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3095}:3095"
+    environment:
+      PORT: "3095"
+      DB_PATH: "/app/data/farhan_maximo_v3.db"
+      SESSION_SECRET: "${SESSION_SECRET:-change-this-to-a-32-char-secret-in-prod}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-Maximo@2026}"
+    volumes:
+      - ./data:/app/data

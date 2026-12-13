@@ -1,0 +1,197 @@
+'use strict';
+
+const SECURITY_GROUPS = {
+  MAXADMIN: {
+    group: 'MAXADMIN',
+    label: 'MAXADMIN — Enterprise Admin',
+    user: 'Farhan Karim',
+    title: 'EAM & CAFM System Administrator',
+    initials: 'FK',
+    siteScope: null,
+    summary: 'Unrestricted access across Organizations, Sites, Users, Leases, Spatial, Purchasing & Deletes.',
+    permissions: {
+      viewStartCenter: true,
+      manageAdmin: true,
+      manageLocations: true,
+      manageAssets: true,
+      recordMeters: true,
+      viewSr: true,
+      createSr: true,
+      convertSr: true,
+      viewWo: true,
+      createWo: true,
+      updateWo: true,
+      approveWo: true,
+      postActuals: true,
+      managePm: true,
+      manageRoutes: true,
+      manageScheduler: true,
+      manageInventory: true,
+      managePo: true,
+      viewLeases: true,
+      manageLeases: true,
+      viewReservations: true,
+      manageReservations: true,
+      exportCsv: true
+    }
+  },
+  PLANNER: {
+    group: 'PLANNER',
+    label: 'PLANNER — Reliability & Space Planner',
+    user: 'Nadia Al-Harbi',
+    title: 'Senior Maintenance & Space Planner',
+    initials: 'NH',
+    siteScope: null,
+    summary: 'Full access to Spatial, Assets, Job Plans, PMs, Routes, Scheduler, Leases & Reservations. No PO approvals or User Admin.',
+    permissions: {
+      viewStartCenter: true,
+      manageAdmin: false,
+      manageLocations: true,
+      manageAssets: true,
+      recordMeters: true,
+      viewSr: true,
+      createSr: true,
+      convertSr: true,
+      viewWo: true,
+      createWo: true,
+      updateWo: true,
+      approveWo: true,
+      postActuals: false,
+      managePm: true,
+      manageRoutes: true,
+      manageScheduler: true,
+      manageInventory: false,
+      managePo: false,
+      viewLeases: true,
+      manageLeases: false,
+      viewReservations: true,
+      manageReservations: true,
+      exportCsv: true
+    }
+  },
+  TECHNICIAN: {
+    group: 'TECHNICIAN',
+    label: 'TECHNICIAN — Field Craft Execution',
+    user: 'Bilal Raza',
+    title: 'Lead Mechanical & Reliability Tech',
+    initials: 'BR',
+    siteScope: 'JUBAIL-01',
+    summary: 'Scoped to JUBAIL-01 field execution: Meters, WO Tasks, LABTRANS, MATUSETRANS, Failure Reporting.',
+    permissions: {
+      viewStartCenter: true,
+      manageAdmin: false,
+      manageLocations: false,
+      manageAssets: false,
+      recordMeters: true,
+      viewSr: true,
+      createSr: false,
+      convertSr: false,
+      viewWo: true,
+      createWo: false,
+      updateWo: true,
+      approveWo: false,
+      postActuals: true,
+      managePm: false,
+      manageRoutes: false,
+      manageScheduler: false,
+      manageInventory: false,
+      managePo: false,
+      viewLeases: false,
+      manageLeases: false,
+      viewReservations: false,
+      manageReservations: false,
+      exportCsv: false
+    }
+  },
+  STOREROOM: {
+    group: 'STOREROOM',
+    label: 'STOREROOM — Inventory & Purchasing Clerk',
+    user: 'Tariq Mahmood',
+    title: 'Materials & Procurement Lead',
+    initials: 'TM',
+    siteScope: null,
+    summary: 'Manages Item Master, Reorder ROPs, Purchase Orders, Goods Receiving & Material Issues.',
+    permissions: {
+      viewStartCenter: true,
+      manageAdmin: false,
+      manageLocations: false,
+      manageAssets: false,
+      recordMeters: false,
+      viewSr: false,
+      createSr: false,
+      convertSr: false,
+      viewWo: true,
+      createWo: false,
+      updateWo: false,
+      approveWo: false,
+      postActuals: true,
+      managePm: false,
+      manageRoutes: false,
+      manageScheduler: false,
+      manageInventory: true,
+      managePo: true,
+      viewLeases: false,
+      manageLeases: false,
+      viewReservations: false,
+      manageReservations: false,
+      exportCsv: true
+    }
+  },
+  REQUESTER: {
+    group: 'REQUESTER',
+    label: 'REQUESTER — Self-Service Occupant',
+    user: 'Sarah Jenkins',
+    title: 'Building Occupant · RIYADH-HQ',
+    initials: 'SJ',
+    siteScope: 'RIYADH-HQ',
+    summary: 'Self-service SR intake, Room/Desk Reservations & read-only Spatial floor plans for RIYADH-HQ.',
+    permissions: {
+      viewStartCenter: false,
+      manageAdmin: false,
+      manageLocations: false,
+      manageAssets: false,
+      recordMeters: false,
+      viewSr: true,
+      createSr: true,
+      convertSr: false,
+      viewWo: false,
+      createWo: false,
+      updateWo: false,
+      approveWo: false,
+      postActuals: false,
+      managePm: false,
+      manageRoutes: false,
+      manageScheduler: false,
+      manageInventory: false,
+      managePo: false,
+      viewLeases: false,
+      manageLeases: false,
+      viewReservations: true,
+      manageReservations: true,
+      exportCsv: false
+    }
+  }
+};
+
+function buildActorFromUser(userRow) {
+  const base = SECURITY_GROUPS[userRow.maxgroup] || SECURITY_GROUPS.REQUESTER;
+  return {
+    id: userRow.id,
+    username: userRow.username,
+    email: userRow.email,
+    group: base.group,
+    label: base.label,
+    user: userRow.full_name,
+    title: userRow.job_title || base.title,
+    initials: userRow.full_name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
+    siteScope: userRow.site_scope || null,
+    summary: base.summary,
+    permissions: { ...base.permissions }
+  };
+}
+
+function deny(res, sendJson, msg) {
+  sendJson(res, 403, { error: `Security Group (${msg}) — Action not permitted.` });
+}
+
+module.exports = { SECURITY_GROUPS, buildActorFromUser, deny };
