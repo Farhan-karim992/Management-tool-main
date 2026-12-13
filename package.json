@@ -1,7 +1,7 @@
 {
-  "name": "farhan-eam-suite",
-  "version": "1.1.0",
-  "description": "Farhan EAM Suite — Enterprise CAFM & Asset Management Platform",
+  "name": "farhan-main-cafm",
+  "version": "1.1.3",
+  "description": "Farhan Main CAFM — Enterprise CAFM & Asset Management Platform",
   "main": "server.js",
   "engines": {
     "node": "24.x"

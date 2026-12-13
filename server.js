@@ -28,7 +28,7 @@ if (require.main === module && !process.env.VERCEL) {
     const server = http.createServer(reqHandler);
     const schedulerTimer = startScheduler(db);
     server.listen(PORT, () => {
-      console.log(`Farhan EAM & CAFM Suite (${db.dialect}) running at http://localhost:${PORT}`);
+      console.log(`Farhan Main CAFM (${db.dialect}) running at http://localhost:${PORT}`);
     });
 
     function shutdown() {
@@ -42,7 +42,7 @@ if (require.main === module && !process.env.VERCEL) {
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
   }).catch((err) => {
-    console.error('Failed to start Farhan EAM Suite:', err);
+    console.error('Failed to start Farhan Main CAFM:', err);
     process.exit(1);
   });
 }

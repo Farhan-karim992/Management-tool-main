@@ -1,6 +1,6 @@
 {
-  "name": "Farhan EAM & CAFM Suite",
-  "short_name": "Farhan EAM",
+  "name": "Farhan Main CAFM",
+  "short_name": "Farhan CAFM",
   "description": "Enterprise Asset Management & CAFM Suite with offline field sync",
   "start_url": "/",
   "display": "standalone",

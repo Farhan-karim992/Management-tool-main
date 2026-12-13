@@ -299,7 +299,7 @@ test('Enterprise Upgrades: PG SQL translator, S3/Local Photos, Cron Email/WhatsA
     // 5. Offline PWA Manifest & Service Worker
     const manifest = await reqWithCookie(srv.baseUrl, '', '/manifest.webmanifest');
     assert.equal(manifest.status, 200);
-    assert.ok(manifest.text.includes('Farhan EAM'));
+    assert.ok(manifest.text.includes('Farhan Main CAFM'));
 
     const sw = await reqWithCookie(srv.baseUrl, '', '/sw.js');
     assert.equal(sw.status, 200);

@@ -262,7 +262,7 @@ function createRequestHandler(db) {
       if (method === 'GET' && pathname === '/api/health') {
         sendJson(res, 200, {
           status: 'ok',
-          suite: 'Farhan EAM Suite',
+          suite: 'Farhan Main CAFM',
           auth: 'session-cookie+oidc',
           dbDialect: db.dialect,
           storage: getStorageStatus().activeDriver,
@@ -496,7 +496,7 @@ function createRequestHandler(db) {
           channel,
           eventType: 'TEST',
           recipient,
-          subject: String(body.subject || 'Farhan EAM Alert Test'),
+          subject: String(body.subject || 'Farhan Main CAFM Alert Test'),
           body: String(body.body || 'Verification test from Automation & SLA Outbox.'),
           refEntity: `TEST-${Date.now()}`
         });

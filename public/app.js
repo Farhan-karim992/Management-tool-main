@@ -649,12 +649,12 @@
       await refreshAll();
     });
     document.getElementById('auto-test-email').addEventListener('click', async () => {
-      await api('/api/automation/test', { method: 'POST', body: JSON.stringify({ channel: 'EMAIL', recipient: 'admin@farhan.corp', subject: 'Farhan EAM Email Test' }) });
+      await api('/api/automation/test', { method: 'POST', body: JSON.stringify({ channel: 'EMAIL', recipient: 'admin@farhan.corp', subject: 'Farhan Main CAFM Email Test' }) });
       toast('Email alert dispatched to outbox');
       await refreshAll();
     });
     document.getElementById('auto-test-wa').addEventListener('click', async () => {
-      await api('/api/automation/test', { method: 'POST', body: JSON.stringify({ channel: 'WHATSAPP', recipient: '+966500000000', subject: 'Farhan EAM WhatsApp Test' }) });
+      await api('/api/automation/test', { method: 'POST', body: JSON.stringify({ channel: 'WHATSAPP', recipient: '+966500000000', subject: 'Farhan Main CAFM WhatsApp Test' }) });
       toast('WhatsApp alert dispatched to outbox');
       await refreshAll();
     });

@@ -1,4 +1,4 @@
-# Farhan EAM Suite — Enterprise CAFM & Asset Management Platform
+# Farhan Main CAFM — Enterprise CAFM & Asset Management Platform
 
 Production-ready Node.js 24 + PostgreSQL/SQLite Enterprise Asset Management (EAM) and Computer-Aided Facility Management (CAFM) platform with a unified operations UI and offline-capable mobile PWA.
 
