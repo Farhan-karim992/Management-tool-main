@@ -243,7 +243,7 @@ function createRequestHandler(db) {
 
       // Public endpoints (no session required)
       if (method === 'GET' && pathname === '/api/health') {
-        sendJson(res, 200, { status: 'ok', suite: 'Farhan Maximo Suite', auth: 'session-cookie', timestamp: new Date().toISOString() });
+        sendJson(res, 200, { status: 'ok', suite: 'Farhan EAM Suite', auth: 'session-cookie', timestamp: new Date().toISOString() });
         return;
       }
 
@@ -1017,7 +1017,7 @@ function createRequestHandler(db) {
       if (method === 'GET' && pathname === '/api/export/work-orders.csv') {
         if (!actor.permissions.exportCsv) return deny(res, sendJson, actor.group);
         const rows = db.prepare('SELECT wo_num, description, work_type, status, priority, site_id, assigned_tech, gl_account, act_labor_cost, act_mat_cost, target_start FROM work_orders ORDER BY id DESC').all();
-        sendCsv(res, 'maximo-work-orders.csv', ['WO #', 'Description', 'Type', 'Status', 'Priority', 'Site', 'Assigned', 'GL Account', 'Labor Cost', 'Material Cost', 'Target Start'],
+        sendCsv(res, 'farhan-work-orders.csv', ['WO #', 'Description', 'Type', 'Status', 'Priority', 'Site', 'Assigned', 'GL Account', 'Labor Cost', 'Material Cost', 'Target Start'],
           rows.map((r) => [r.wo_num, r.description, r.work_type, r.status, r.priority, r.site_id, r.assigned_tech, r.gl_account, r.act_labor_cost, r.act_mat_cost, r.target_start]));
         return;
       }
@@ -1025,7 +1025,7 @@ function createRequestHandler(db) {
       if (method === 'GET' && pathname === '/api/export/assets.csv') {
         if (!actor.permissions.exportCsv) return deny(res, sendJson, actor.group);
         const rows = db.prepare('SELECT asset_num, description, site_id, asset_type, manufacturer, model, status, health_score, purchase_price, ytd_cost FROM assets ORDER BY asset_num ASC').all();
-        sendCsv(res, 'maximo-assets.csv', ['Asset #', 'Description', 'Site', 'Type', 'Manufacturer', 'Model', 'Status', 'Health', 'Purchase Price', 'YTD Cost'],
+        sendCsv(res, 'farhan-assets.csv', ['Asset #', 'Description', 'Site', 'Type', 'Manufacturer', 'Model', 'Status', 'Health', 'Purchase Price', 'YTD Cost'],
           rows.map((r) => [r.asset_num, r.description, r.site_id, r.asset_type, r.manufacturer, r.model, r.status, r.health_score, r.purchase_price, r.ytd_cost]));
         return;
       }

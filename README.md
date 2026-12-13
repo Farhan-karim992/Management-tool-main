@@ -1,6 +1,6 @@
-# Farhan Maximo Suite — Enterprise CAFM & EAM Platform
+# Farhan EAM Suite — Enterprise CAFM & Asset Management Platform
 
-Zero-dependency Node.js 24 + SQLite Enterprise Asset Management (EAM) and Computer-Aided Facility Management (CAFM) platform built with the IBM Maximo domain model and a modern unified operations UI.
+Zero-dependency Node.js 24 + SQLite Enterprise Asset Management (EAM) and Computer-Aided Facility Management (CAFM) platform with a unified operations UI.
 
 ## Core Capabilities
 - **Authentication & Company RBAC (`MAXGROUP`):** `scrypt` password hashing, HMAC-SHA256 `HttpOnly` session cookies (`fm_session`), and role-scoped enforcement (`MAXADMIN`, `PLANNER`, `TECHNICIAN`, `STOREROOM`, `REQUESTER`).
@@ -15,7 +15,7 @@ Zero-dependency Node.js 24 + SQLite Enterprise Asset Management (EAM) and Comput
   - Work Order Tracking with LOTO verification gate, tasks, labor (`LABTRANS`), material usage (`MATUSETRANS`), and Failure Class/Problem/Cause/Remedy reporting
   - Preventive Maintenance (PM), Routes, Job Plans, Graphical Scheduler, and Inventory/PO Receiving
 
-## Seeded Company Accounts (Default password: `Maximo@2026` or `ADMIN_PASSWORD`)
+## Seeded Company Accounts (Default password: `Farhan@2026` or `ADMIN_PASSWORD`)
 | Username | Security Group | Role |
 |---|---|---|
 | `admin` | `MAXADMIN` | Enterprise System Administrator |

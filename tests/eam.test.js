@@ -19,7 +19,7 @@ async function startTestServer() {
   };
 }
 
-async function loginAs(baseUrl, username, password = process.env.ADMIN_PASSWORD || 'Maximo@2026') {
+async function loginAs(baseUrl, username, password = process.env.ADMIN_PASSWORD || 'Farhan@2026') {
   const res = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

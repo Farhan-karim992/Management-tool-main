@@ -20,7 +20,7 @@
   };
 
   const state = {
-    siteId: localStorage.getItem('maximo_site') || '',
+    siteId: localStorage.getItem('farhan_eam_site') || '',
     app: 'start-center',
     search: '',
     selectedWoId: null,
@@ -474,7 +474,7 @@
 
     root.innerHTML = `
       <div class="app-bar">
-        <div><h1>Maximo Spatial — Interactive CAD Floor &amp; Plant Maps</h1><div class="sub">Occupancy bars, GL accounts, asset pins &amp; room booking/SR links</div></div>
+        <div><h1>Spatial &amp; CAD Maps — Interactive Floor &amp; Plant Views</h1><div class="sub">Occupancy bars, GL accounts, asset pins &amp; room booking/SR links</div></div>
         <div style="display:flex;gap:8px;">
           <select class="select" id="sp-site-sel" aria-label="Spatial Site" ${state.actor?.siteScope ? 'disabled' : ''}>${sites.map((s) => `<option value="${s.site_id}" ${s.site_id === activeSite ? 'selected' : ''}>${esc(s.site_id)} — ${esc(s.city)}</option>`).join('')}</select>
           ${hasPerm('manageLocations') ? '<button class="btn btn-primary" id="sp-add-room">+ Add Zone</button>' : ''}
@@ -692,7 +692,7 @@
   }
 
   function openNewUserModal() {
-    openModal('Onboard Company User', `<form id="m-usr" class="field-grid-2"><div class="field"><label for="uu">Username</label><input id="uu" class="input" name="username" required/></div><div class="field"><label for="ue">Email</label><input id="ue" type="email" class="input" name="email" required/></div><div class="field"><label for="uf">Full Name</label><input id="uf" class="input" name="full_name" required/></div><div class="field"><label for="ug">MAXGROUP</label><select id="ug" class="select" name="maxgroup"><option>MAXADMIN</option><option>PLANNER</option><option>TECHNICIAN</option><option>STOREROOM</option><option>REQUESTER</option></select></div><div class="field full"><label for="up">Initial Password</label><input id="up" type="password" class="input" name="password" required value="Maximo@2026"/></div><div class="field full"><button class="btn btn-primary">Create User</button></div></form>`);
+    openModal('Onboard Company User', `<form id="m-usr" class="field-grid-2"><div class="field"><label for="uu">Username</label><input id="uu" class="input" name="username" required/></div><div class="field"><label for="ue">Email</label><input id="ue" type="email" class="input" name="email" required/></div><div class="field"><label for="uf">Full Name</label><input id="uf" class="input" name="full_name" required/></div><div class="field"><label for="ug">MAXGROUP</label><select id="ug" class="select" name="maxgroup"><option>MAXADMIN</option><option>PLANNER</option><option>TECHNICIAN</option><option>STOREROOM</option><option>REQUESTER</option></select></div><div class="field full"><label for="up">Initial Password</label><input id="up" type="password" class="input" name="password" required value="Farhan@2026"/></div><div class="field full"><button class="btn btn-primary">Create User</button></div></form>`);
     document.getElementById('m-usr').addEventListener('submit', async (e) => { e.preventDefault(); await api('/api/admin/users', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); closeModal(); toast('User created'); await refreshAll(); });
   }
 
@@ -714,23 +714,23 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     hydrateNavIcons();
-    if (localStorage.getItem('maximo_theme') === 'dark') document.body.classList.add('theme-dark');
+    if (localStorage.getItem('farhan_eam_theme') === 'dark') document.body.classList.add('theme-dark');
     document.getElementById('theme-toggle').addEventListener('click', () => {
       document.body.classList.toggle('theme-dark');
-      localStorage.setItem('maximo_theme', document.body.classList.contains('theme-dark') ? 'dark' : 'light');
+      localStorage.setItem('farhan_eam_theme', document.body.classList.contains('theme-dark') ? 'dark' : 'light');
     });
     document.getElementById('login-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       doLogin(fd.get('username'), fd.get('password'));
     });
-    document.querySelectorAll('[data-demo-login]').forEach((b) => b.addEventListener('click', () => doLogin(b.dataset.demoLogin, 'Maximo@2026')));
+    document.querySelectorAll('[data-demo-login]').forEach((b) => b.addEventListener('click', () => doLogin(b.dataset.demoLogin, 'Farhan@2026')));
     document.getElementById('logout-btn').addEventListener('click', async () => {
       await fetch('/api/auth/logout', { method: 'POST' });
       showAuthScreen();
       toast('Signed out');
     });
-    document.getElementById('site-selector').addEventListener('change', (e) => { state.siteId = e.target.value; localStorage.setItem('maximo_site', state.siteId); refreshAll(); });
+    document.getElementById('site-selector').addEventListener('change', (e) => { state.siteId = e.target.value; localStorage.setItem('farhan_eam_site', state.siteId); refreshAll(); });
     document.querySelectorAll('.nav-link').forEach((b) => b.addEventListener('click', () => switchApp(b.dataset.app)));
     document.getElementById('mobile-nav-btn').addEventListener('click', () => document.getElementById('nav-rail').classList.toggle('open'));
     document.getElementById('global-search').addEventListener('input', (e) => { state.search = e.target.value.trim(); renderApp(); });

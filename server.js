@@ -11,7 +11,7 @@ const handler = createRequestHandler(db);
 if (require.main === module && !process.env.VERCEL) {
   const server = http.createServer(handler);
   server.listen(PORT, () => {
-    console.log(`Farhan Maximo EAM running at http://localhost:${PORT}`);
+    console.log(`Farhan EAM & CAFM Suite running at http://localhost:${PORT}`);
   });
 
   function shutdown() {

@@ -8,8 +8,8 @@ const { hashPassword } = require('./auth');
 
 const isServerless = Boolean(process.env.VERCEL || process.env.NOW_REGION || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const DEFAULT_DB_PATH = isServerless
-  ? path.join(os.tmpdir(), 'farhan_maximo_v3.db')
-  : path.join(__dirname, '..', 'data', 'farhan_maximo_v3.db');
+  ? path.join(os.tmpdir(), 'farhan_eam_v3.db')
+  : path.join(__dirname, '..', 'data', 'farhan_eam_v3.db');
 
 function initSchema(db) {
   db.exec(`
@@ -352,7 +352,7 @@ function seedDatabase(db) {
   const daysAgo = (d) => new Date(now - d * 86400000).toISOString().slice(0, 10);
   const daysAhead = (d) => new Date(now + d * 86400000).toISOString().slice(0, 10);
 
-  const defaultPass = process.env.ADMIN_PASSWORD || 'Maximo@2026';
+  const defaultPass = process.env.ADMIN_PASSWORD || 'Farhan@2026';
   const passHash = hashPassword(defaultPass);
 
   db.exec('BEGIN');

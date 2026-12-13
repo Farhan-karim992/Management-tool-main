@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 
-const SESSION_SECRET = process.env.SESSION_SECRET || 'farhan-maximo-enterprise-secret-change-in-prod';
+const SESSION_SECRET = process.env.SESSION_SECRET || 'farhan-eam-enterprise-secret-change-in-prod';
 const COOKIE_NAME = 'fm_session';
 
 function hashPassword(password) {
